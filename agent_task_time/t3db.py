@@ -1,4 +1,4 @@
-"""collect --source t3: copy the facts the statistics need from T3's database.
+"""Copy the facts that the statistics need from T3's database.
 
 T3's statev2.sqlite is large and in production, so it is opened read-only, read by thread through indexes, and only in
 short transactions. A thread's `updated_at` moves with nearly every change below it: that is the watermark. The two
@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import sqlite3
 import subprocess
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -365,6 +367,27 @@ def _payload(text: str, where: str) -> dict:
     return payload
 
 
+@contextmanager
+def _reading(where: str) -> Iterator[None]:
+    """A value of another type than expected, somewhere in a payload, is an unknown format too."""
+    try:
+        yield
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as error:
+        raise SchemaMismatch(f"{where}: unexpected value ({type(error).__name__}: {str(error)[:100]})") from error
+
+
+def _checked(row: dict, where: str) -> dict:
+    """The row, when every value can be stored and every moment can be read later on."""
+    for name, value in row.items():
+        if value is None:
+            continue
+        if not isinstance(value, (str, int, float)):
+            raise SchemaMismatch(f"{where}.{name}: {type(value).__name__}")
+        if name.endswith("_at") and dt.datetime.fromisoformat(value.replace("Z", "+00:00")).tzinfo is None:
+            raise SchemaMismatch(f"{where}.{name}: a moment without a time zone")
+    return row
+
+
 def _effort(selection: dict | None) -> str | None:
     """Claude calls it effort, Codex reasoningEffort, Antigravity thought_level."""
     for option in (selection or {}).get("options") or []:
@@ -396,14 +419,14 @@ def canonical_remote(url: str) -> str | None:
 
 def project_key(root: str, origins: dict[str, dict] | None = None) -> tuple[str, str] | None:
     """(key, source) of a workspace folder; None when the folder is gone, so that a known key is kept. `origins` holds
-    what `git remote get-url origin` said in another environment's folders (remote_env.py); a folder it lacks is gone."""
+    what `git remote get-url origin` said in the folders of another computer; a folder it lacks is gone."""
     if origins is not None:
         if not isinstance(found := origins.get(root), dict):
             return None
         url = found.get("url")
         key = canonical_remote(url) if isinstance(url, str) else None
         return (key, "origin") if key else (_folder(root), "folder")
-    if not Path(root).is_dir():
+    if not os.path.isdir(root):  # Path.is_dir() raises on a folder that we may not enter
         return None
     try:
         result = subprocess.run(
@@ -737,7 +760,9 @@ class Source:
         return [row[0] for row in self.db.execute(query)]
 
     def projects(self) -> list[dict]:
-        return [dict(row) for row in self.db.execute(f"SELECT {', '.join(PROJECT_COLUMNS)} FROM projection_projects")]
+        rows = self.db.execute(f"SELECT {', '.join(PROJECT_COLUMNS)} FROM projection_projects")
+        with _reading("projects"):
+            return [_checked(dict(row), f"project {row['project_id']}") for row in rows]
 
     def changed_threads(self, since: str) -> list[tuple[str, str]]:
         """(thread id, updated_at) of the threads changed at or after `since`; all of them for ''."""
@@ -777,7 +802,8 @@ class Source:
         for thread_id in thread_ids:
             started = self._begin()
             try:
-                self._read_thread(thread_id, limit, rows)
+                with _reading(f"thread {thread_id}"):
+                    self._read_thread(thread_id, limit, rows)
             finally:
                 self._end(started)
         return rows
@@ -786,20 +812,25 @@ class Source:
         thread = self.db.execute(THREAD_QUERY, (thread_id,)).fetchone()
         if thread is None:
             return
-        rows["t3_threads"].append(thread_row(thread))
+        rows["t3_threads"].append(_checked(thread_row(thread), f"thread {thread_id}"))
         messages = {}
         for row in self._children("messages", thread_id, limit):
             payload = _payload(row["payload_json"], f"message {row['message_id']}")
             payload.pop("text", None)
             messages[row["message_id"]] = payload
-            rows["t3_messages"].append(message_row(row, payload))
+            rows["t3_messages"].append(_checked(message_row(row, payload), f"message {row['message_id']}"))
         for row in self._children("runs", thread_id, limit):
             payload = _payload(row["payload_json"], f"run {row['run_id']}")
             message_id = payload.get("userMessageId")
-            rows["t3_runs"].append(run_row(row, payload, messages.get(message_id) or self._message(message_id)))
-        rows["t3_items"] += map(item_row, self._children("turn_items", thread_id, limit))
-        rows["t3_subagents"] += map(subagent_row, self._children("subagents", thread_id, limit))
-        rows["t3_provider_threads"] += map(provider_thread_row, self._children("provider_threads", thread_id, limit))
+            run = run_row(row, payload, messages.get(message_id) or self._message(message_id))
+            rows["t3_runs"].append(_checked(run, f"run {row['run_id']}"))
+        for table, source, make in (
+            ("t3_items", "turn_items", item_row),
+            ("t3_subagents", "subagents", subagent_row),
+            ("t3_provider_threads", "provider_threads", provider_thread_row),
+        ):
+            where = f"{source} of thread {thread_id}"
+            rows[table] += (_checked(make(row), where) for row in self._children(source, thread_id, limit))
 
     def _children(self, table: str, thread_id: str, limit: int) -> Iterator[sqlite3.Row]:
         return self.db.execute(f"{CHILD_QUERIES[table]} LIMIT ?", (thread_id, limit))
@@ -812,11 +843,12 @@ class Source:
         """(links of all threads that are not deleted, ids of those threads)."""
         started = self._begin()
         try:
-            rows = [
-                pull_request_row(thread_id, link)
-                for thread_id, links in self.db.execute(PULL_REQUEST_QUERY)
-                for link in json.loads(links)
-            ]
+            with _reading("pull requests"):
+                rows = [
+                    _checked(pull_request_row(thread_id, link), f"pull request of thread {thread_id}")
+                    for thread_id, links in self.db.execute(PULL_REQUEST_QUERY)
+                    for link in json.loads(links)
+                ]
             live = {row[0] for row in self.db.execute(f"SELECT thread_id FROM {P}threads WHERE deleted_at IS NULL")}
         finally:
             self._end(started)

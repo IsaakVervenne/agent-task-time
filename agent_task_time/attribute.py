@@ -1,4 +1,4 @@
-"""collect --source attribution, part 1: which thread, task, project and account every model request belongs to.
+"""Attribution: which thread, task, project and account every model request belongs to.
 
   request -> session -> T3 provider thread -> thread -> project, and the task: the root of the thread's tree
 

@@ -42,6 +42,19 @@ class RedactTest(unittest.TestCase):
             f"echo {SECRET} | sudo -S true",
             f"redis-cli -a {SECRET} ping",
             f"openssl enc -pass pass:{SECRET} -in a",
+            f"curl -su me:{SECRET} http://h",
+            f"curl -fsSLu me:{SECRET} -b a={SECRET} http://h",
+            f"curl -XPUT -u me:{SECRET} http://h",
+            f"curl --cookie {SECRET} --user me:{SECRET} http://h",
+            f"ssh host 'curl -sSu me:{SECRET} http://h'",
+            f"gh secret set X --body {SECRET}",
+            f"echo {SECRET} | gh secret set X",
+            f"fly secrets set A={SECRET}",
+            f"twine upload -u me -p {SECRET} dist/x",
+            f"sqlcmd -S h -U sa -P {SECRET}",
+            f"ldapsearch -x -w {SECRET} -b dc=x",
+            f"aws configure set aws_secret_access_key {SECRET}",
+            f"npm config set //registry.example/:_authToken {SECRET}",
         ):
             with self.subTest(command=command):
                 self.clean(command, SECRET)
@@ -90,6 +103,21 @@ class RedactTest(unittest.TestCase):
         self.clean(f"echo 'short {prompt[:30]}' | claude -p", "reviewer")
         self.clean(f'gh issue comment 5 --body "{prompt} {prompt}"', "reviewer")
         self.clean(f"ls # {prompt}", "reviewer")
+
+    def test_the_arguments_of_a_prompt_tool_are_dropped(self):
+        for command, text in (
+            ("codex exec -m x read the letter > out && ls", "codex exec -m <text> > <text> && ls"),
+            ("aider --message 'the letter' a.py", "aider --message <text>"),
+            ("claude -p --model=x the letter | jq .y", "claude -p --model=<text> <text> | jq .y"),
+            ("timeout 60 codex review letter", "timeout 60 codex review <text>"),
+            ("npx @openai/codex@latest exec letter", "npx @openai/codex@latest exec <text>"),
+            ("echo the letter | claude -p", "echo <text> | claude -p"),
+            ("LETTER=letter claude", "LETTER=<text> claude"),
+            ("npx vitest run claude.test.ts", "npx vitest run claude.test.ts"),
+            ("grep claude README.md", "grep claude README.md"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(sanitize_command(command).text, text)
 
     def test_what_cannot_be_read_keeps_only_the_program(self):
         self.assertEqual(sanitize_command("echo 'open").text, "echo")

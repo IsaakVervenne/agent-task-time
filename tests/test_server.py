@@ -3,6 +3,7 @@
 import http.client
 import json
 import re
+import socket
 import threading
 import unittest
 
@@ -69,6 +70,17 @@ class ServerTest(HomeTest):
             with self.subTest(path=path):
                 self.assertEqual(self.ask(path)[0], expected)
         self.assertEqual(self.ask("/api/report", "POST", body=b"x")[0], 501)
+
+    def test_what_is_no_http_gives_no_error(self):
+        errors = []
+        self.server.handle_error = lambda *_: errors.append(True)
+        self.server.RequestHandlerClass.timeout = 0.2
+        for sent in (b"\x16\x03\x01\x02\x00\x01\n", b"GET\r\n\r\n", b"GET / HTTP/9\r\n\r\n", b""):
+            with self.subTest(sent=sent), socket.create_connection(self.server.server_address, timeout=10) as client:
+                client.sendall(sent)
+                while client.recv(4096):
+                    pass
+        self.assertEqual(errors, [])
 
     def test_the_page_only_loads_its_own_files(self):
         for name in ("index.html", "app.js", "style.css"):

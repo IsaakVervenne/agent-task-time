@@ -8,7 +8,7 @@ from agent_task_time.collect import T3_TESTED
 from agent_task_time.demo import P
 from agent_task_time.t3db import canonical_remote, count_diff, output_markers
 
-from .helpers import T3Home, at
+from .helpers import T3Home, at, claude_line
 
 
 class CollectTest(T3Home):
@@ -90,6 +90,23 @@ class UnknownFormatTest(T3Home):
                 self.assertEqual(self.query("SELECT status FROM t3_runs"), [("completed",)])
                 backup.backup(self.t3)
                 backup.close()
+        self.assertEqual(self.collect()["t3"]["state"], "ok")
+
+    def test_a_value_of_another_type_stops_the_source_and_not_the_rest(self):
+        self.simple_thread("a")
+        self.write(".claude/projects/x/s1.jsonl", [claude_line("1")])
+        for change in (
+            f"{P}threads SET payload_json = json_set(payload_json, '$.pullRequests', json('[\"x\"]'))",
+            f"{P}messages SET payload_json = json_set(payload_json, '$.notification', 'x')",
+            f"{P}runs SET completed_at = 5",
+        ):
+            with self.subTest(change=change):
+                self.t3.execute("BEGIN")
+                self.t3.execute(f"UPDATE {change}")
+                self.t3.execute("COMMIT")
+                status = self.collect()
+                self.assertEqual((status["t3"]["state"], status["claude"]["state"]), ("unknown_format", "ok"))
+                self.simple_thread("a")
         self.assertEqual(self.collect()["t3"]["state"], "ok")
 
     def test_a_newer_migration_is_reported(self):

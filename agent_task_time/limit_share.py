@@ -3,7 +3,7 @@
 Input: the raw rows of `limit_obs` (limits.py) and the priced requests of `token_events` with their project and account
 (`token_attribution`). Output: one dict per window.
 
-1. Observations are grouped per identity (accounts.json), pool and window kind, across sources and environments. A
+1. Observations are grouped per account, pool and window kind, across sources and environments. A
    window instance is matched on `resets_at` within ±2 min. A row at 0 % joins the next window that
    has use: its `resets_at` is missing (Claude) or rolls with the clock (agy, Codex).
 2. A rise between two levels is spread over projects by the identity's API-equivalent cost since the level before it

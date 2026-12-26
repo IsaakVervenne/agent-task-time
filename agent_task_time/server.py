@@ -98,7 +98,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(content)
 
     def log_message(self, format: str, *args: object) -> None:
-        log(f"{self.command} {self.path} {args[1] if len(args) > 1 else ''}")
+        # A request that was cut off or is no HTTP has no command or path yet.
+        command, path = getattr(self, "command", None) or "-", getattr(self, "path", "-")
+        log(f"{command} {path} {args[1] if len(args) > 1 else ''}")
 
 
 class Server(ThreadingHTTPServer):

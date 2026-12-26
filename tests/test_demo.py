@@ -1,5 +1,6 @@
 """The whole tool on the invented data, in a process of its own that may not open a connection or touch the home."""
 
+import datetime as dt
 import json
 import os
 import subprocess
@@ -8,11 +9,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .helpers import ROOT
+from agent_task_time.demo import build
+from agent_task_time.report import Reporter
+
+from .helpers import ROOT, HomeTest
 
 # Every connection, name lookup and bind of the process is reported by Python itself.
 PROGRAM = """
-import hashlib, json, sys
+import datetime as dt, hashlib, json, sys
 from pathlib import Path
 
 used = []
@@ -23,7 +27,9 @@ from agent_task_time.collect import collect
 from agent_task_time.report import Reporter
 
 home, data = Path(sys.argv[1]), Path(sys.argv[2])
-demo.build(home)
+# Always at the same time of day, so that this test does not depend on when it runs.
+now = dt.datetime.combine(dt.date.today() - dt.timedelta(days=1), dt.time(15)).astimezone()
+demo.build(home, now)
 
 
 def state():
@@ -36,7 +42,7 @@ def state():
 before = state()
 options = settings.load(data, home)
 status = [collect(options), collect(options, full=False)]
-reports = {days: Reporter(options, True).document(days) for days in (1, 7, 30, 90)}
+reports = {days: Reporter(options, True).document(days, None, now) for days in (1, 7, 30, 90)}
 print(json.dumps({"status": status, "reports": reports, "sockets": used, "same": before == state()}))
 """
 
@@ -102,6 +108,14 @@ class DemoTest(unittest.TestCase):
         for window in self.found["reports"]["90"]["limits"]["ended"]:
             known = sum(part["percent"] for part in window["projects"]) + window["unseen"] + window["unmatched"]
             self.assertAlmostEqual(known, window["used"], delta=0.6)
+
+
+class EarlyTest(HomeTest):
+    def test_an_hour_after_midnight_today_has_something(self):
+        now = dt.datetime.combine(dt.date.today(), dt.time(1)).astimezone() - dt.timedelta(days=1)
+        build(self.home, now)
+        self.collect()
+        self.assertGreater(Reporter(self.options, True).document(1, None, now)["totals"]["agent_s"], 0)
 
 
 if __name__ == "__main__":

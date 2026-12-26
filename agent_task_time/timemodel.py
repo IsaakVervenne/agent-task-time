@@ -26,7 +26,7 @@ from pathlib import Path
 
 from . import triggers
 from .common import log
-from .host_config import REMOTE_WRAPPER
+from .host_config import ONLY_PURE_WAITS, REMOTE_WRAPPER
 from .limits import open_database
 from .power import Standby
 from .t3db import ACTIVE
@@ -222,6 +222,17 @@ TEST_ARGUMENTS = [
 ]
 TEST_ARGUMENTS = [(programs, re.compile(rf"(?<![\w-]){pattern}")) for programs, pattern in TEST_ARGUMENTS]
 SLEEPS = {"sleep", "start-sleep"}
+# What a wait loop is made of: it tests, looks and prints. Used when host_config.ONLY_PURE_WAITS is on.
+# fmt: off
+LOOKS = SLEEPS | {
+    "while", "until", "for", "in", "seq", "break", "continue", "exit", "true", "false", "wait", "set", ":", "test",
+    "[", "[[", "if", "echo", "printf", "read", "date", "cd", "pwd", "export", "timeout", "nice", "time", "env",
+    "sudo", "command", "exec", "cat", "head", "tail", "grep", "egrep", "rg", "cut", "tr", "sed", "awk", "sort",
+    "uniq", "wc", "jq", "tee", "column", "ls", "stat", "find", "du", "df", "free", "uptime", "ps", "pgrep", "ss",
+    "lsof", "systemctl", "journalctl", "curl", "wget", "ping", "nc", "ssh", "gh", "git", "get-content",
+    "get-process", "test-path", "select-string", "write-host", "write-output",
+}
+# fmt: on
 FOLLOWS_FILE = re.compile(r"\btail\s(?:[^;&|]*\s)?(?:-\d*[fF]\b|--follow|--pid)")
 
 Span = tuple[int, int]  # start and end in milliseconds since 1970
@@ -252,7 +263,7 @@ def command_category(programs: str | None, command: str | None) -> str:
     ):
         return LOCAL_TESTS
     if names & SLEEPS or ("tail" in names and FOLLOWS_FILE.search(text)):
-        return POLL
+        return OTHER_SHELL if ONLY_PURE_WAITS and names - LOOKS else POLL
     return OTHER_SHELL
 
 

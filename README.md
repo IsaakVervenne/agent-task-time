@@ -98,7 +98,9 @@ runs the whole collection and fails when Python opens a connection.
 **It stores** its results in one SQLite file: times, token counts, project folders, thread titles, branches, pull request
 links, paths of changed files, and command lines of at most 500 characters. Secrets in a command line are removed first.
 That works with patterns, so it can miss an unusual one. Prompts, answers, command output and file contents are not
-stored. The file is in:
+copied, but two things can repeat a few words of them: a thread title, and a short text inside a command, such as a
+commit message. Of a command that starts an agent, such as `codex exec …`, only the names of the options are kept. The
+file is in:
 
 - Linux: `~/.local/share/agent-task-time/`
 - macOS: `~/Library/Application Support/agent-task-time/`
@@ -129,8 +131,8 @@ No settings are needed. To change something, put a `settings.json` in the folder
 ```
 
 `account_names` takes the id of a provider instance in T3 Code or a config folder. `projects` puts a folder, with
-everything below it, in the project you name. The environment variables `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are used
-too. `--port`, `--data-dir` and `--verbose` are explained by `--help`.
+everything below it, in the project you name. Without these settings, the folder in the environment variable
+`CLAUDE_CONFIG_DIR` is read besides `~/.claude*`, and the one in `CODEX_HOME` instead of `~/.codex`. `--port`, `--data-dir` and `--verbose` are explained by `--help`.
 
 ## Limits of the numbers
 
@@ -139,7 +141,9 @@ too. `--port`, `--data-dir` and `--verbose` are explained by `--help`.
   the page. It was tested up to database migration 187, of 26 December 2026.
 - **Cost** is what the tokens would cost at API list prices, not what a subscription charges you. A model without a known
   price, and requests in a fast mode, count as tokens only. The page says how many there are.
-- **Tokens** come from Claude Code and Codex only. Of other agents in T3 Code you see the time.
+- **Tokens** come from Claude Code and Codex only. Of other agents in T3 Code you see the time. Rollouts that Codex has
+  compressed (`.jsonl.zst`) are skipped, because older Python versions cannot read them.
+- **A run that is still going** is not counted yet. Its time appears when it ends.
 - **Sleep** of the computer is only known on Windows. On Linux and macOS, a run that was open while the computer slept
   looks longer than it was.
 - **One computer.** The page does not combine several.

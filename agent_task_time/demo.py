@@ -349,8 +349,10 @@ class Story:
                 self._task(midnight + dt.timedelta(hours=self.rng.uniform(8.5, 20)))
             if self.rng.random() < 0.4:
                 self._terminal(midnight + dt.timedelta(hours=self.rng.uniform(9, 22)))
-        # So that today is never empty, whatever the hour.
-        self._task(self.now - dt.timedelta(minutes=95), "harbor-map", "Tide chart on the mooring page: loose ends")
+        # So that today is not empty, whatever the hour. Only in the first minutes of a day there is little to show.
+        today_starts = dt.datetime.combine(today, dt.time()).astimezone(dt.timezone.utc)
+        start = max(self.now - dt.timedelta(minutes=95), today_starts)
+        self._task(start, "harbor-map", "Tide chart on the mooring page: loose ends")
         self.t3.commit()
         self.t3.close()
         self._limits()

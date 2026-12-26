@@ -1,4 +1,4 @@
-"""sample-limits: store raw usage-limit observations from local cache files. No network.
+"""Store raw usage-limit observations from local cache files. No network.
 
 Every source has the same outer shape, {"usageLimits": {"checkedAt", "windows": [{"id", "usedPercent", "resetsAt"}]}}:
 
@@ -38,6 +38,19 @@ CREATE TABLE IF NOT EXISTS limit_obs (
     UNIQUE (env, provider_instance_id, source, window_id, checked_at)
 )
 """
+
+
+# `primary` and `secondary` are places, not lengths: on most plans of Codex they are 5 hours and a week.
+PLACES = ("primary", "secondary")
+PLACE_OF_MINUTES = {300: "primary", 10080: "secondary"}
+
+
+def window_name(window_id: str, minutes: object) -> str:
+    """The id under which a window is stored. One of another length gets a name that no later step reads as 5 hours or
+    a week, so that it is kept and does no harm."""
+    if window_id not in PLACES or isinstance(minutes, bool) or not isinstance(minutes, (int, float)):
+        return window_id
+    return PLACE_OF_MINUTES.get(minutes) or f"{window_id}-{minutes:g}m"
 
 
 class ShapeError(ValueError):
@@ -85,7 +98,8 @@ def parse_limits(document: object, fallback_instance: str) -> list[Observation]:
         resets_at = window.get("resetsAt")
         if resets_at is not None:
             resets_at = _text(resets_at, "resetsAt")
-        observations.append(Observation(instance, _text(window.get("id"), "window id"), used, resets_at, checked_at))
+        window_id = window_name(_text(window.get("id"), "window id"), window.get("windowDurationMins"))
+        observations.append(Observation(instance, window_id, used, resets_at, checked_at))
     return observations
 
 
@@ -137,7 +151,7 @@ def store(connection: sqlite3.Connection, env: str, source: str, rows: list[Obse
 
 
 def sample_limits(env: str, data_dir: Path, sources: dict[str, Path]) -> int:
-    """Run one sample. Exit code 1 when no source gave a single window, so a dead source shows up in systemd."""
+    """Run one sample. Exit code 1 when no source gave a single window, so that a dead source is noticed."""
     observed_at = iso(utc_now())
     seen = 0
     connection = open_database(data_dir / "stats.sqlite")

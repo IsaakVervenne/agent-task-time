@@ -1,14 +1,17 @@
 import contextlib
 import io
 import os
+import socket
 import sqlite3
+import threading
 import unittest
 from unittest import mock
 
 from agent_task_time import settings
-from agent_task_time.cli import main
+from agent_task_time.cli import keep_collecting, main
 from agent_task_time.collect import collect, t3_migration
 from agent_task_time.common import LockedError, single_instance
+from agent_task_time.report import Reporter
 from agent_task_time.settings import SettingsError
 
 from .helpers import HomeTest, claude_line
@@ -40,6 +43,35 @@ class CommandTest(HomeTest):
         with mock.patch("agent_task_time.cli.collect", side_effect=KeyboardInterrupt):
             code, _, error = self.run_main("collect")
         self.assertEqual((code, error), (130, "Stopped.\n"))
+
+    def test_a_failure_does_not_end_the_program_and_is_on_the_page(self):
+        self.write(".claude/projects/x/s1.jsonl", [claude_line("1")])
+        self.collect()
+        with mock.patch("agent_task_time.collect.compute_time", side_effect=RuntimeError("odd data")):
+            code, _, error = self.run_main("collect")
+            self.assertEqual(code, 1)
+            self.assertIn("odd data", error)
+            stop = threading.Event()
+            with contextlib.redirect_stderr(io.StringIO()):
+                thread = threading.Thread(target=keep_collecting, args=(self.options, 0.0005, stop), daemon=True)
+                thread.start()
+                thread.join(0.5)
+                self.assertTrue(thread.is_alive())
+                stop.set()
+                thread.join(10)
+        report = Reporter(self.options).document()
+        self.assertIn("The last collection failed", [notice["title"] for notice in report["notices"]])
+        self.collect()
+        self.assertIsNone(Reporter(self.options).document()["failure"])
+
+    def test_a_port_is_checked_before_anything_is_read(self):
+        with socket.create_server(("127.0.0.1", 0)) as taken:
+            code, _, error = self.run_main("--port", str(taken.getsockname()[1]))
+        self.assertEqual(code, 1)
+        self.assertIn("cannot be used", error)
+        self.assertFalse(self.data.exists())
+        with self.assertRaises(SystemExit):
+            self.run_main("--port", "99999")
 
     def test_wrong_settings(self):
         self.data.mkdir()

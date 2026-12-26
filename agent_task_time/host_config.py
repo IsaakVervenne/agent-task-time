@@ -17,3 +17,5 @@ FLAG_PCT: dict[str, float] = {}
 EXTRA_LIMIT_SOURCES: dict[str, str] = {}
 # T3 Code leaves `pullRequests` out of a thread that was imported from another computer. Such a thread has none.
 THREADS_MAY_LACK_PULL_REQUESTS = True
+# A command with `sleep` or `tail -f` is waiting only when the rest of it just looks (timemodel.LOOKS).
+ONLY_PURE_WAITS = True

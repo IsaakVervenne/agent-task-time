@@ -195,7 +195,7 @@ def poll_loops(view) -> Finding | None:
     return Finding(
         "poll_loops",
         "save",
-        f"Agents ran {plural(len(view.loops), 'shell command')} that only waited (`sleep`, `tail -f`)",
+        f"Agents ran {plural(len(view.loops), 'shell command')} to wait for something (`sleep`, `tail -f`)",
         "medium",
         "The commands are counted. The cost is the average cost of a request times their number.",
         [

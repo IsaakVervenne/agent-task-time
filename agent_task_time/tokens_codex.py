@@ -2,6 +2,7 @@
 
 Every request has one `token_usage_record` event with a unique `response_id`; those are the rows. The cumulative
 `token_count.info.total_token_usage` is only a cross-check: it repeats itself and leaves out auto-compaction requests.
+Codex before 0.153.0 wrote no records. For such a rollout every growth of that total is a row.
 In a record, cached input and cache writes are part of `input_tokens`, and reasoning is part of `output_tokens`.
 
 `token_count` events also carry the 5-hour and weekly limits. They go to `limit_obs` as source `codex-rollout`, with
@@ -13,12 +14,13 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import re
 import sqlite3
 from pathlib import Path
 
 from .common import iso, log
-from .limits import Observation, store
-from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, text_to_iso
+from .limits import Observation, store, window_name
+from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, text, text_to_iso
 
 PROVIDER = "codex"
 SOURCE = "codex-rollout"
@@ -33,6 +35,9 @@ MARKERS = (
 SPEEDS = {"priority": "fast", "fast": "fast", "ultrafast": "ultrafast"}
 WINDOWS = ("primary", "secondary")
 TOTALS = ("input_tokens", "output_tokens")
+OTHERS = ("cached_input_tokens", "cache_write_input_tokens", "reasoning_output_tokens")
+RECORDS_SINCE = (0, 153)
+BY_TOTAL = "total:"  # start of the key of a row that comes from the total
 
 
 def default_roots(home: Path) -> list[Path]:
@@ -44,10 +49,14 @@ def default_roots(home: Path) -> list[Path]:
 def observations(payload: dict, instance: str, checked_at: str) -> list[Observation]:
     limits = payload.get("rate_limits")
     rows = []
-    for window_id in WINDOWS if isinstance(limits, dict) else ():
+    # Other limit ids are for one model or feature; the page has no place for those.
+    if not isinstance(limits, dict) or limits.get("limit_id") not in (None, "codex"):
+        return rows
+    for window_id in WINDOWS:
         window = limits.get(window_id)
         if not isinstance(window, dict) or not isinstance(window.get("used_percent"), (int, float)):
-            continue  # some limit ids (`premium`) have empty windows
+            continue
+        window_id = window_name(window_id, window.get("window_minutes"))
         resets_at = window.get("resets_at")
         if resets_at is not None:
             resets_at = iso(dt.datetime.fromtimestamp(resets_at, dt.timezone.utc))
@@ -55,18 +64,29 @@ def observations(payload: dict, instance: str, checked_at: str) -> list[Observat
     return rows
 
 
-def _follow_total(state: dict, payload: dict) -> None:
-    """Sum the growth of the cumulative total: a repeat adds nothing, a drop starts a new segment."""
+def _follow_total(state: dict, payload: dict) -> list[int] | None:
+    """Sum the growth of the cumulative total: a repeat adds nothing, a drop starts a new segment. Returns the growth
+    of TOTALS and OTHERS."""
     info = payload.get("info")
     total = info.get("total_token_usage") if isinstance(info, dict) else None
     if not isinstance(total, dict):
-        return
+        return None
     now = [count(total.get(name)) for name in TOTALS]
-    last = state.get("total") or [0, 0]
+    others = [count(total.get(name)) for name in OTHERS]
+    last, last_others = state.get("total") or [0, 0], state.get("others") or [0, 0, 0]
     if any(a < b for a, b in zip(now, last, strict=True)):
-        last = [0, 0]
-    state["growth"] = [g + a - b for g, a, b in zip(state.get("growth") or [0, 0], now, last, strict=True)]
-    state["total"] = now
+        last, last_others = [0, 0], [0, 0, 0]
+    grown = [a - b for a, b in zip(now, last, strict=True)]
+    state["growth"] = [g + a for g, a in zip(state.get("growth") or [0, 0], grown, strict=True)]
+    state["total"], state["others"] = now, others
+    return grown + [max(a - b, 0) for a, b in zip(others, last_others, strict=True)]
+
+
+def _has_records(version: object) -> bool:
+    """Whether this version of Codex writes `token_usage_record`. A file without a version is not taken for an old
+    one: T3's own samples have none, and they have records."""
+    found = re.match(r"(\d+)\.(\d+)", version) if isinstance(version, str) else None
+    return not found or (int(found[1]), int(found[2])) >= RECORDS_SINCE
 
 
 def parse(record: dict, state: dict, file: str, instance: str) -> tuple[Event | None, list[Observation]]:
@@ -76,21 +96,52 @@ def parse(record: dict, state: dict, file: str, instance: str) -> tuple[Event | 
         return None, []
     if kind == "session_meta":
         if "session" not in state:  # a fork repeats its parent's
-            state["session"] = payload.get("id") or payload.get("session_id") or ""
-            state["cwd"] = payload.get("cwd")
+            state["session"] = text(payload.get("id")) or text(payload.get("session_id")) or ""
+            state["cwd"] = text(payload.get("cwd"))
+            state["by_total"] = not _has_records(payload.get("cli_version"))
     elif kind == "turn_context":
-        state["model"] = payload.get("model") or state.get("model")
-        state["cwd"] = payload.get("cwd") or state.get("cwd")
+        state["model"] = text(payload.get("model")) or state.get("model")
+        state["cwd"] = text(payload.get("cwd")) or state.get("cwd")
     elif payload.get("type") == "thread_settings_applied":
         settings = payload.get("thread_settings")
         tier = settings.get("service_tier") if isinstance(settings, dict) else None
         state["speed"] = SPEEDS.get(tier, "standard")
     elif payload.get("type") == "token_count":
-        _follow_total(state, payload)
-        return None, observations(payload, instance, text_to_iso(record.get("timestamp")))
+        moment = text_to_iso(record.get("timestamp"))
+        grown = _follow_total(state, payload)
+        event = (
+            _event_of_total(moment, grown, state, file) if grown and any(grown[:2]) and state.get("by_total") else None
+        )
+        return event, observations(payload, instance, moment)
     elif kind == "token_usage_record":
+        state["by_total"] = False  # a newer version went on with an old session
         return _event(record, payload, state, file), []
     return None, []
+
+
+def _event_of_total(moment: str, grown: list[int], state: dict, file: str) -> Event:
+    total, output, cached, written, reasoning = grown
+    cached = min(cached, total)
+    written = min(written, total - cached)
+    return Event(
+        # A copy of a session has the same moments and totals, so it counts once.
+        event_key=f"{BY_TOTAL}{moment}:{':'.join(map(str, state['total']))}",
+        source=SOURCE,
+        session=state.get("session", ""),
+        file=file,
+        config_dir=config_dir(file),
+        cwd=state.get("cwd"),
+        ts=moment,
+        model=state.get("model"),
+        speed=state.get("speed", "standard"),
+        input=total - cached - written,
+        cache_read=cached,
+        cache_write_5m=written,
+        cache_write_1h=0,
+        output=output,
+        reasoning=min(output, reasoning),
+        meta_rank=META_RANK,
+    )
 
 
 def _event(record: dict, payload: dict, state: dict, file: str) -> Event:
@@ -103,14 +154,14 @@ def _event(record: dict, payload: dict, state: dict, file: str) -> Event:
         raise ValueError("more cached input than input")
     reasoning = usage.get("reasoning_output_tokens")
     event = Event(
-        event_key=response_id,
+        event_key=text(response_id),
         source=SOURCE,
         session=state.get("session", ""),
         file=file,
         config_dir=config_dir(file),
         cwd=state.get("cwd"),
         ts=text_to_iso(record.get("timestamp")),
-        model=payload.get("model") or state.get("model"),
+        model=text(payload.get("model")) or state.get("model"),
         speed=state.get("speed", "standard"),
         input=total - cached - written,
         cache_read=cached,
@@ -165,7 +216,7 @@ def read_codex(
         ledger.counts["files_read"] += 1
         ledger.counts["rows_malformed"] += lines.malformed
         records, growth = lines.state.get("records") or [0, 0], lines.state.get("growth")
-        if growth and records != growth:
+        if growth and records != growth and not lines.state.get("by_total"):
             behind.append([a - b for a, b in zip(records, growth, strict=True)])
     if behind:
         log(

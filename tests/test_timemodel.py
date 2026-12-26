@@ -444,6 +444,18 @@ class CategoryTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(tm.command_category(programs, command), category)
 
+    def test_a_command_that_also_does_work_can_count_as_shell(self):
+        with mock.patch.object(tm, "ONLY_PURE_WAITS", True):
+            for category, programs, command in (
+                (tm.OTHER_SHELL, "npm sleep curl", "npm run build && sleep 2 && curl -s x"),
+                (tm.OTHER_SHELL, "npm tail", "npm start > log & tail -f log"),
+                (tm.LOCAL_TESTS, "sleep pytest", "sleep 1; pytest"),
+                (tm.POLL, "until curl sleep echo", "until curl -s x; do sleep 5; done; echo up"),
+                (tm.POLL, "Start-Sleep", "Start-Sleep 60"),
+            ):
+                with self.subTest(command=command):
+                    self.assertEqual(tm.command_category(programs, command), category)
+
     def test_tools(self):
         for name, category in (
             ("Monitor", tm.POLL),

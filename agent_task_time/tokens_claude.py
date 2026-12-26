@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from .common import log
-from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, text_to_iso
+from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, text, text_to_iso
 
 PROVIDER = "claude"
 SOURCE = "claude-transcript"
@@ -47,7 +47,7 @@ def parse(record: dict, file: str) -> Iterator[Event]:
     message = record.get("message")
     if record.get("type") != "assistant" or not isinstance(message, dict) or not isinstance(message.get("usage"), dict):
         return
-    usage, model = message["usage"], message.get("model")
+    usage, model = message["usage"], text(message.get("model"))
     if not model or model == "<synthetic>":  # Claude Code's own notices, not a request
         return
     message_id, request_id = message.get("id") or "", record.get("requestId") or ""
@@ -59,13 +59,13 @@ def parse(record: dict, file: str) -> Iterator[Event]:
     event = Event(
         event_key=key,
         source=SOURCE,
-        session=session or record.get("sessionId") or "",
+        session=text(session) or text(record.get("sessionId")) or "",
         file=file,
         config_dir=config_dir(file),
-        cwd=record.get("cwd"),
+        cwd=text(record.get("cwd")),
         ts=text_to_iso(record.get("timestamp")),
         model=model,
-        speed=usage.get("speed") or "standard",
+        speed=text(usage.get("speed")) or "standard",
         meta_rank=META_RANK,
         **_tokens(usage),
     )
@@ -73,7 +73,7 @@ def parse(record: dict, file: str) -> Iterator[Event]:
     # An advisor is a second model called inside the request. Its tokens are not in the totals above.
     iterations = usage.get("iterations")
     for index, step in enumerate(iterations if isinstance(iterations, list) else []):
-        if isinstance(step, dict) and step.get("type") == "advisor_message" and step.get("model"):
+        if isinstance(step, dict) and step.get("type") == "advisor_message" and text(step.get("model")):
             yield event._replace(event_key=f"{key}:advisor:{index}", model=step["model"], **_tokens(step))
 
 

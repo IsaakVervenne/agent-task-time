@@ -117,6 +117,20 @@ class CodexTest(HomeTest):
         self.assertEqual(self.query(PLACES), [("app", "Codex")])
         self.assertEqual(self.query("SELECT provider_instance_id, used_percent FROM limit_obs"), [("codex", 12.5)])
 
+    def test_a_version_without_records(self):
+        """Codex before 0.153.0 only wrote a running total."""
+        lines = [line for line in codex_lines() if line["type"] != "token_usage_record"]
+        lines[0]["payload"]["cli_version"] = "0.152.0"
+        for minute, (total, output) in enumerate(((1000, 50), (1000, 50), (1500, 70)), 2):
+            usage = {"input_tokens": total, "cached_input_tokens": total - 400, "output_tokens": output}
+            payload = {"type": "token_count", "info": {"total_token_usage": usage}}
+            lines.append({"type": "event_msg", "timestamp": at(minute), "payload": payload})
+        self.write(".codex/sessions/rollout-c1.jsonl", lines)
+        self.write(".codex/archived_sessions/rollout-c1.jsonl", lines)
+        self.assertTrue(self.collect()["conserved"])
+        self.assertEqual(self.query(TOTALS), [(2, 400, 1100, 0, 0, 70)])
+        self.assertEqual(self.query("SELECT count(*) FROM token_events WHERE cost > 0"), [(2,)])
+
 
 class ThreadTest(T3Home):
     def test_a_session_of_a_thread_has_its_task_and_account(self):

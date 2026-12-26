@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .attribute import UNATTRIBUTED
-from .collect import T3_TESTED, T3_TESTED_ON, database, load_prices, read_status
+from .collect import T3_TESTED, T3_TESTED_ON, database, load_prices, read_failure, read_status
 from .common import utc_now
 from .facts import DAYS, PART_OF, PARTS, REQUEST_VALUES, Facts, in_task_time
 from .findings import compact, findings
@@ -68,6 +68,11 @@ class View:
         for item in (*self.runs, *self.gaps):
             if item.is_main or item.root not in found:
                 found[item.root] = item.project
+        # A run counts on the day it was asked for, but the time of its task goes on after midnight.
+        for root, day in self.facts.task_days:
+            project = self.facts.project_of.get(root, UNATTRIBUTED)
+            if root not in found and self._has(day, project):
+                found[root] = project
         return found
 
     def task_seconds(self, root: str, day: int | None = None) -> float:
@@ -93,7 +98,7 @@ def totals(view: View) -> dict:
         "agent_s": round(view.agent_s),
         "task_s": round(sum(view.task_seconds(root) for root in tasks)),
         "runs": sum(run.kind == "run" for run in view.runs),
-        "tasks": len({run.root for run in view.runs}),
+        "tasks": len(tasks),
         "sessions": len({key.work for key in view.requests if key.work[0] == "session"}),
     }
 
@@ -129,11 +134,12 @@ def projects(view: View) -> list[dict]:
     task_s: dict[str, float] = defaultdict(float)
     for root, project in view.task_projects().items():
         task_s[project] += view.task_seconds(root)
+        tasks[project].add(root)
     rows = [
         {"key": key, "title": view.facts.titles.get(key, key), "agent_s": round(agent.get(key, 0))}
         | {"task_s": round(task_s.get(key, 0)), "tasks": len(tasks.get(key, ()))}
         | _tokens(usage.get(key, NOTHING))
-        for key in {*usage, *agent}
+        for key in {*usage, *agent, *task_s}
     ]
     return sorted(rows, key=lambda row: (-row["cost"], -row["agent_s"], row["title"]))
 
@@ -268,6 +274,13 @@ def notices(view: View, status: dict, demo: bool) -> list[dict]:
 
     if demo:
         add("info", "Demo", "Everything on this page is invented. Nothing of yours was read.")
+    if failure := status.get("failure"):
+        add(
+            "error",
+            "The last collection failed",
+            f"The numbers are those of the last good one. What went wrong: {failure['error']}. If this stays, please report"
+            " it.",
+        )
     t3 = status.get("t3", {})
     if t3.get("state") == "unknown_format":
         since = t3.get("last_success_at")
@@ -338,10 +351,11 @@ class Reporter:
         now = now or utc_now()
         connection = self._connect()
         try:
-            status = read_status(connection)
+            status, failure = read_status(connection), read_failure(connection)
             if not status:
-                return {"collected_at": None}
-            key = (status["collected_at"], now.astimezone().date())
+                return {"collected_at": None, "failure": failure}
+            status["failure"] = failure
+            key = (status["collected_at"], failure and failure["at"], now.astimezone().date())
             if key != self.key:
                 self.facts = Facts(connection, now, load_prices(self.options)[0])
                 self.key, self.documents = key, {}
@@ -365,6 +379,7 @@ class Reporter:
         order = sorted(facts.titles.items(), key=lambda item: item[1].lower())
         return {
             "collected_at": status["collected_at"],
+            "failure": status["failure"],
             "demo": self.demo,
             "platform": sys.platform,
             "prices": status.get("prices"),

@@ -502,7 +502,8 @@ function render() {
   }
   if (!report) return;
   if (!report.collected_at) {
-    $("main").replaceChildren(empty("Nothing was collected yet. The page looks again every minute."));
+    const text = report.failure ? `The first collection failed: ${report.failure.error}.` : "Nothing was collected yet.";
+    $("main").replaceChildren(empty(`${text} The page looks again every minute.`));
     return;
   }
   $("filters").hidden = $("tabs").hidden = false;
@@ -543,7 +544,7 @@ async function load() {
     const answer = await fetch(`api/report?${wanted}`);
     if (!answer.ok) throw new Error(await answer.text());
     const report = await answer.json();
-    const shown = `${wanted} ${report.collected_at}`;
+    const shown = `${wanted} ${report.collected_at} ${report.failure?.at}`;
     if (shown === state.shown) return;
     Object.assign(state, { report, shown });
     render();

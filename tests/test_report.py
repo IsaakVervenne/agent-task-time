@@ -1,6 +1,7 @@
 """The report: sums, days, notices and findings, on small data with known answers."""
 
 import datetime as dt
+import os
 import time
 import unittest
 
@@ -108,16 +109,31 @@ class ReportTest(T3Home):
         self.assertEqual(report["tasks"][0]["task_s"], 46 * 60)
 
 
+def use_time_zone(test, name):
+    before = os.environ.get("TZ")
+    test.addCleanup(time.tzset)
+    test.addCleanup(lambda: os.environ.pop("TZ") if before is None else os.environ.update(TZ=before))
+    os.environ["TZ"] = name
+    time.tzset()
+
+
+@unittest.skipUnless(hasattr(time, "tzset"), "the time zone of a process cannot be changed here")
+class MidnightTest(T3Home):
+    def test_a_task_goes_on_after_midnight(self):
+        use_time_zone(self, "Etc/GMT-12")  # the day begins at 12:00 UTC
+        self.thread("a")
+        self.run_("r", "a", 1, 0, 8 * 60)
+        self.collect()
+        report = Reporter(self.options).document(1, None, dt.datetime(2025, 1, 1, 20, tzinfo=dt.timezone.utc))
+        self.assertEqual((report["totals"]["task_s"], report["totals"]["tasks"]), (6 * 3600, 1))
+        self.assertEqual([task["task_s"] for task in report["tasks"]], [6 * 3600])
+        self.assertEqual([(row["task_s"], row["tasks"]) for row in report["projects"]], [(6 * 3600, 1)])
+
+
 class DayTest(HomeTest):
     @unittest.skipUnless(hasattr(time, "tzset"), "the time zone of a process cannot be changed here")
     def test_days_are_local(self):
-        import os
-
-        before = os.environ.get("TZ")
-        self.addCleanup(time.tzset)
-        self.addCleanup(lambda: os.environ.pop("TZ") if before is None else os.environ.update(TZ=before))
-        os.environ["TZ"] = "Europe/Brussels"  # in summer time until 26 October 2025, 03:00
-        time.tzset()
+        use_time_zone(self, "Europe/Brussels")  # in summer time until 26 October 2025, 03:00
         moments = ("2025-10-24T22:30:00.000Z", "2025-10-25T21:59:00.000Z", "2025-10-26T22:59:00.000Z")
         lines = [claude_line(str(number), moment=moment) for number, moment in enumerate(moments)]
         self.write(".claude/projects/x/s1.jsonl", lines)

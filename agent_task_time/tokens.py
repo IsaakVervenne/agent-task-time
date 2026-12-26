@@ -156,6 +156,16 @@ def count(value: object) -> int:
     return int(value)
 
 
+def text(value: object) -> str | None:
+    """A text from JSON that can be stored, None when it is absent or empty. Raises ValueError on anything else."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{type(value).__name__} in place of a text")  # noqa: TRY004 - readers count a ValueError as malformed
+    value.encode()  # half a surrogate pair cannot be stored; UnicodeEncodeError is a ValueError
+    return value
+
+
 def ms_to_iso(milliseconds: float) -> str:
     return iso(dt.datetime.fromtimestamp(milliseconds / 1000, dt.timezone.utc))
 
@@ -165,7 +175,10 @@ def text_to_iso(value: object) -> str:
     moment = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))  # Python 3.10 does not know "Z"
     if moment.tzinfo is None:
         raise ValueError("timestamp without a time zone")
-    return iso(moment)
+    try:
+        return iso(moment)
+    except OverflowError as error:  # the year 1 or 9999, moved to UTC
+        raise ValueError("timestamp out of range") from error
 
 
 def merge(first: Event, second: Event) -> Event:

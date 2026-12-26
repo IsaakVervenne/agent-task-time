@@ -64,6 +64,25 @@ def read_status(connection: sqlite3.Connection) -> dict:
     return json.loads(row[0]) if row else {}
 
 
+def record_failure(data_dir: Path, error: Exception) -> None:
+    """Keep the reason that a collection stopped, for the page. The next one that succeeds removes it."""
+    reason = {"at": iso(utc_now()), "error": f"{type(error).__name__}: {error}"[:300]}
+    try:
+        connection = sqlite3.connect(database(data_dir), timeout=10)
+        try:
+            with connection:
+                connection.execute("INSERT OR REPLACE INTO app_state VALUES ('failure', ?)", (json.dumps(reason),))
+        finally:
+            connection.close()
+    except sqlite3.Error as second:
+        log(f"the failure could not be kept: {second}")
+
+
+def read_failure(connection: sqlite3.Connection) -> dict | None:
+    row = connection.execute("SELECT value FROM app_state WHERE key = 'failure'").fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def t3_migration(path: Path) -> int | None:
     """The number of T3 Code's newest database migration, None when it cannot be told."""
     try:
@@ -189,6 +208,7 @@ def collect(options: Settings, full: bool = True) -> dict:
             status |= {"collected_at": iso(utc_now()), "seconds": round(time.monotonic() - started, 1)}
             with connection:
                 connection.execute("INSERT OR REPLACE INTO app_state VALUES ('status', ?)", (json.dumps(status),))
+                connection.execute("DELETE FROM app_state WHERE key = 'failure'")
         finally:
             connection.close()
     return status
