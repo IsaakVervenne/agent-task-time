@@ -75,6 +75,7 @@ def load(data_dir: Path, home: Path | None = None, environ: Mapping[str, str] = 
     if not claude:
         claude = sorted(folder for folder in home.glob(".claude*") if folder.is_dir())
         claude += [Path(text) for text in environ.get("CLAUDE_CONFIG_DIR", "").split(",") if text]
+        claude = claude or [home / ".claude"]  # so that a message can name the place
     codex = [path(text) for text in found.get("codex_dirs", ())]
     if not codex:
         codex = [Path(environ["CODEX_HOME"]) if environ.get("CODEX_HOME") else home / ".codex"]

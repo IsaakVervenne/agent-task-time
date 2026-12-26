@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from . import __version__, settings
-from .collect import collect
+from .collect import collect, database
 from .common import LockedError, default_data_dir, log
 from .report import Reporter, empty_hint
 from .server import ADDRESS, PORT, make_server
@@ -98,10 +98,20 @@ def parser() -> argparse.ArgumentParser:
 def main(arguments: list[str] | None = None) -> int:
     given = parser().parse_args(arguments)
     log.verbose = given.verbose
+    try:
+        return run(given)
+    except KeyboardInterrupt:  # what was read so far stays, and the next run goes on from there
+        print("Stopped.", file=sys.stderr)
+        return 130
+
+
+def run(given: argparse.Namespace) -> int:
     if given.command == "demo":
         return run_demo(given.port, given.open)
     try:
         options = settings.load(given.data_dir or default_data_dir())
+        if not database(options.data_dir).exists():
+            print("Reading your files for the first time. This can take several minutes.", flush=True)
         ok = run_once(options)
     except SettingsError as error:
         print(error, file=sys.stderr)

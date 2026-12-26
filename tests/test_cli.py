@@ -32,6 +32,14 @@ class CommandTest(HomeTest):
         code, out, _ = self.run_main("collect")
         self.assertEqual(code, 0)
         self.assertIn(str(self.home / ".t3" / "userdata" / "statev2.sqlite"), out)
+        self.assertIn(str(self.home / ".claude" / "projects"), out)
+        self.assertIn("for the first time", out)
+        self.assertNotIn("for the first time", self.run_main("collect")[1])
+
+    def test_ctrl_c_while_reading(self):
+        with mock.patch("agent_usage_stats.cli.collect", side_effect=KeyboardInterrupt):
+            code, _, error = self.run_main("collect")
+        self.assertEqual((code, error), (130, "Stopped.\n"))
 
     def test_wrong_settings(self):
         self.data.mkdir()
