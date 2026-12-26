@@ -145,7 +145,8 @@ too. `--port`, `--data-dir` and `--verbose` are explained by `--help`.
 - **One computer.** The page does not combine several.
 - **Limit history** depends on how often the tool runs, because T3 Code only keeps its last reading.
 
-The tests run on Linux, Windows and macOS with Python 3.10 and 3.14. The tool has been used with real data on Linux only.
+The tests pass on Linux with Python 3.10 and 3.14, and the tool has read real data on Linux only. The CI of this repository
+is set up to run the same tests on Windows and macOS. Nobody has used the tool there yet, so a report is welcome.
 
 ## How it was built
 
