@@ -72,7 +72,7 @@ def serve(options: Settings, port: int, open_browser: bool, every: float | None,
 def run_demo(port: int, open_browser: bool) -> int:
     from . import demo
 
-    with tempfile.TemporaryDirectory(prefix="agent-usage-demo-", ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(prefix="agent-task-demo-", ignore_cleanup_errors=True) as folder:
         home = Path(folder)
         demo.build(home)
         options = settings.load(home / "data", home)
@@ -82,7 +82,7 @@ def run_demo(port: int, open_browser: bool) -> int:
 
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(
-        prog="agent-usage-stats",
+        prog="agent-task-time",
         description="Local statistics of T3 Code, Claude Code and Codex. Without a command: collect, show the page on"
         f" this computer, and collect again every {EVERY_MINUTES} minutes.",
     )

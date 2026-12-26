@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agent_usage_stats import settings
-from agent_usage_stats.collect import collect, database
-from agent_usage_stats.demo import T3_SCHEMA, P
+from agent_task_time import settings
+from agent_task_time.collect import collect, database
+from agent_task_time.demo import T3_SCHEMA, P
 
 ROOT = Path(__file__).resolve().parent.parent
 

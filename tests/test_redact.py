@@ -1,6 +1,6 @@
 import unittest
 
-from agent_usage_stats.redact import MAX_COMMAND, redact_tokens, sanitize_command
+from agent_task_time.redact import MAX_COMMAND, redact_tokens, sanitize_command
 
 # Synthetic values, built so that no scanner takes this file for a leak.
 HEX = "0123456789abcdef" * 3

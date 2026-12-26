@@ -4,9 +4,9 @@ import sqlite3
 import subprocess
 import unittest
 
-from agent_usage_stats.collect import T3_TESTED
-from agent_usage_stats.demo import P
-from agent_usage_stats.t3db import canonical_remote, count_diff, output_markers
+from agent_task_time.collect import T3_TESTED
+from agent_task_time.demo import P
+from agent_task_time.t3db import canonical_remote, count_diff, output_markers
 
 from .helpers import T3Home, at
 

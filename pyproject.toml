@@ -3,7 +3,7 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "agent-usage-stats"
+name = "agent-task-time"
 description = "Local page with time per task, tokens, cost and usage limits from T3 Code, Claude Code and Codex"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,13 +20,13 @@ dependencies = []
 dynamic = ["version"]
 
 [project.scripts]
-agent-usage-stats = "agent_usage_stats.cli:main"
+agent-task-time = "agent_task_time.cli:main"
 
 [project.urls]
-Source = "https://github.com/IsaakVervenne/agent-usage-stats"
+Source = "https://github.com/IsaakVervenne/agent-task-time"
 
 [tool.hatch.version]
-path = "agent_usage_stats/__init__.py"
+path = "agent_task_time/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["agent_usage_stats"]
+packages = ["agent_task_time"]

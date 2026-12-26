@@ -1,6 +1,6 @@
 # Third-party content
 
-`agent_usage_stats/prices.json` is an excerpt of the model price table of
+`agent_task_time/prices.json` is an excerpt of the model price table of
 [LiteLLM](https://github.com/BerriAI/litellm). The file names the commit it was taken from.
 [tools/update_prices.py](tools/update_prices.py) makes it. LiteLLM is published under this licence:
 

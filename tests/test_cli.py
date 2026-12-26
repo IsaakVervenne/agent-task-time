@@ -5,11 +5,11 @@ import sqlite3
 import unittest
 from unittest import mock
 
-from agent_usage_stats import settings
-from agent_usage_stats.cli import main
-from agent_usage_stats.collect import collect, t3_migration
-from agent_usage_stats.common import LockedError, single_instance
-from agent_usage_stats.settings import SettingsError
+from agent_task_time import settings
+from agent_task_time.cli import main
+from agent_task_time.collect import collect, t3_migration
+from agent_task_time.common import LockedError, single_instance
+from agent_task_time.settings import SettingsError
 
 from .helpers import HomeTest, claude_line
 
@@ -37,7 +37,7 @@ class CommandTest(HomeTest):
         self.assertNotIn("for the first time", self.run_main("collect")[1])
 
     def test_ctrl_c_while_reading(self):
-        with mock.patch("agent_usage_stats.cli.collect", side_effect=KeyboardInterrupt):
+        with mock.patch("agent_task_time.cli.collect", side_effect=KeyboardInterrupt):
             code, _, error = self.run_main("collect")
         self.assertEqual((code, error), (130, "Stopped.\n"))
 

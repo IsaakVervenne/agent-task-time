@@ -6,8 +6,8 @@ import re
 import threading
 import unittest
 
-from agent_usage_stats.report import Reporter
-from agent_usage_stats.server import FILES, SITE, make_server
+from agent_task_time.report import Reporter
+from agent_task_time.server import FILES, SITE, make_server
 
 from .helpers import HomeTest, claude_line
 

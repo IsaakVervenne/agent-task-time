@@ -4,8 +4,8 @@ import datetime as dt
 import time
 import unittest
 
-from agent_usage_stats.report import Reporter
-from agent_usage_stats.timemodel import to_iso, to_ms
+from agent_task_time.report import Reporter
+from agent_task_time.timemodel import to_iso, to_ms
 
 from .helpers import HomeTest, T3Home, at, claude_line
 

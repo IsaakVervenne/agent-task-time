@@ -1,7 +1,7 @@
 # Security
 
 Please report a security problem privately, with **Report a vulnerability** on the
-[Security tab](https://github.com/IsaakVervenne/agent-usage-stats/security) of this repository. Do not open an issue
+[Security tab](https://github.com/IsaakVervenne/agent-task-time/security) of this repository. Do not open an issue
 for it. This is a project of one person, so an answer can take a week or two. Only the latest version gets fixes.
 
 What the tool promises, and what would therefore be a security problem:

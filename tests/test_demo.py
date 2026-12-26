@@ -18,9 +18,9 @@ from pathlib import Path
 used = []
 sys.addaudithook(lambda name, _: used.append(name) if name.startswith(("socket.", "urllib.", "http.client")) else None)
 
-from agent_usage_stats import demo, settings
-from agent_usage_stats.collect import collect
-from agent_usage_stats.report import Reporter
+from agent_task_time import demo, settings
+from agent_task_time.collect import collect
+from agent_task_time.report import Reporter
 
 home, data = Path(sys.argv[1]), Path(sys.argv[2])
 demo.build(home)

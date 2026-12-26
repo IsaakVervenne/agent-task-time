@@ -10,7 +10,7 @@ from pathlib import Path
 
 ENV = "local"  # the shared modules can hold several computers in one database; this version has one
 CACHE_KIB = 32 * 1024  # SQLite's page cache per connection
-NAME = "agent-usage-stats"
+NAME = "agent-task-time"
 
 
 class LockedError(Exception):

@@ -15,19 +15,19 @@ body:
     id: steps
     attributes:
       label: Steps to see it
-      description: Does it also happen with `agent-usage-stats demo`?
+      description: Does it also happen with `agent-task-time demo`?
     validations:
       required: true
   - type: input
     id: versions
     attributes:
       label: Versions
-      placeholder: agent-usage-stats 0.1.0, Windows 11, Python 3.13, T3 Code 0.1.x
+      placeholder: agent-task-time 0.1.0, Windows 11, Python 3.13, T3 Code 0.1.x
     validations:
       required: true
   - type: textarea
     id: output
     attributes:
-      label: Output of `agent-usage-stats collect --verbose`
+      label: Output of `agent-task-time collect --verbose`
       description: Read it first, because it can hold names of folders.
       render: text

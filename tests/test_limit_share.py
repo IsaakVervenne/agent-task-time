@@ -1,7 +1,7 @@
 import unittest
 
-from agent_usage_stats.limit_share import Obs, Spend, coverage, group_windows, limit_shares
-from agent_usage_stats.timemodel import to_ms
+from agent_task_time.limit_share import Obs, Spend, coverage, group_windows, limit_shares
+from agent_task_time.timemodel import to_ms
 
 T0 = to_ms("2030-01-01T10:00:00Z")  # a 5-hour window from 10:00 to 15:00
 END = T0 + 300 * 60_000

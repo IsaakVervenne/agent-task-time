@@ -39,7 +39,7 @@ HEADERS = {
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version, sys_version = "agent-usage-stats", ""
+    server_version, sys_version = "agent-task-time", ""
     timeout = 30
     reporter: Reporter
     lock: threading.Lock

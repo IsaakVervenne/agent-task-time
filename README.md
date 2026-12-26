@@ -1,4 +1,4 @@
-# agent-usage-stats
+# agent-task-time
 
 A local web page that shows what your coding agents did: how long each task took and what that time went to, tokens,
 cost at API prices, and which project filled your usage limits. It reads the files that [T3 Code](https://github.com/pingdotgg/t3code),
@@ -34,9 +34,9 @@ You need Python 3.10 or newer, and nothing else. The demo makes invented data in
 yours:
 
 ```sh
-git clone https://github.com/IsaakVervenne/agent-usage-stats
-cd agent-usage-stats
-python3 -m agent_usage_stats demo --open
+git clone https://github.com/IsaakVervenne/agent-task-time
+cd agent-task-time
+python3 -m agent_task_time demo --open
 ```
 
 On Windows, write `py` instead of `python3`.
@@ -44,21 +44,21 @@ On Windows, write `py` instead of `python3`.
 ## Use it
 
 ```sh
-python3 -m agent_usage_stats --open
+python3 -m agent_task_time --open
 ```
 
 This reads your files, shows the page on <http://127.0.0.1:8790/> and reads what is new every 15 minutes, until you press
 Ctrl+C. The first time takes from a few seconds to several minutes, depending on how much history you have.
 
-To have the command `agent-usage-stats` everywhere, install it with [uv](https://docs.astral.sh/uv/) or
+To have the command `agent-task-time` everywhere, install it with [uv](https://docs.astral.sh/uv/) or
 [pipx](https://pipx.pypa.io/):
 
 ```sh
-uv tool install git+https://github.com/IsaakVervenne/agent-usage-stats
-pipx install git+https://github.com/IsaakVervenne/agent-usage-stats
+uv tool install git+https://github.com/IsaakVervenne/agent-task-time
+pipx install git+https://github.com/IsaakVervenne/agent-task-time
 ```
 
-`agent-usage-stats collect` reads once without a page, for cron or the Task Scheduler. T3 Code erases the records of a
+`agent-task-time collect` reads once without a page, for cron or the Task Scheduler. T3 Code erases the records of a
 thread that you delete, and Claude Code removes transcripts after 30 days by default. What this tool read before that
 stays in its own database, so run it regularly if you want a long history.
 
@@ -100,9 +100,9 @@ links, paths of changed files, and command lines of at most 500 characters. Secr
 That works with patterns, so it can miss an unusual one. Prompts, answers, command output and file contents are not
 stored. The file is in:
 
-- Linux: `~/.local/share/agent-usage-stats/`
-- macOS: `~/Library/Application Support/agent-usage-stats/`
-- Windows: `%LOCALAPPDATA%\agent-usage-stats\`
+- Linux: `~/.local/share/agent-task-time/`
+- macOS: `~/Library/Application Support/agent-task-time/`
+- Windows: `%LOCALAPPDATA%\agent-task-time\`
 
 Delete that folder to remove everything. There is no automatic clean-up yet, so the file grows with your history.
 

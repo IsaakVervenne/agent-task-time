@@ -4,7 +4,7 @@ import json
 import subprocess
 import unittest
 
-from agent_usage_stats.collect import PRICES
+from agent_task_time.collect import PRICES
 
 from .helpers import HomeTest, T3Home, at, claude_line
 

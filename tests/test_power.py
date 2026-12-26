@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from agent_usage_stats import power
-from agent_usage_stats.t3db import SCHEMA
+from agent_task_time import power
+from agent_task_time.t3db import SCHEMA
 
 EVENT = (
     "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='{provider}'/>"

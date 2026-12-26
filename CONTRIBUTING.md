@@ -1,10 +1,10 @@
 # Contributing
 
-Suggestions and bug reports are welcome as [issues](https://github.com/IsaakVervenne/agent-usage-stats/issues). Pull
+Suggestions and bug reports are welcome as [issues](https://github.com/IsaakVervenne/agent-task-time/issues). Pull
 requests are not accepted for now: part of the code is shared with a private tool, and changes start there.
 
 - **Bug:** say what you did, what you expected and what happened, with your operating system, Python version and
-  T3 Code version. `agent-usage-stats collect --verbose` prints what each step did. That text can hold folder names, so
+  T3 Code version. `agent-task-time collect --verbose` prints what each step did. That text can hold folder names, so
   read it before you post it.
 - **Private data:** please never attach your database, transcripts or a screenshot of your own page. When it can be
   seen in the demo, a screenshot of the demo is enough.

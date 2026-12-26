@@ -1,16 +1,16 @@
-"""Make agent_usage_stats/prices.json from a downloaded copy of LiteLLM's price table.
+"""Make agent_task_time/prices.json from a downloaded copy of LiteLLM's price table.
 
     curl -L -o table.json https://raw.githubusercontent.com/BerriAI/litellm/<commit>/model_prices_and_context_window.json
     python tools/update_prices.py table.json <commit> <date of the commit, as 2026-12-26>
 
-Only the models that Claude Code and Codex can name, and only the fields that agent_usage_stats/pricing.py reads."""
+Only the models that Claude Code and Codex can name, and only the fields that agent_task_time/pricing.py reads."""
 
 import json
 import re
 import sys
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parent.parent / "agent_usage_stats" / "prices.json"
+TARGET = Path(__file__).resolve().parent.parent / "agent_task_time" / "prices.json"
 FIELD = re.compile(
     r"(?:input_cost_per_token|output_cost_per_token|cache_read_input_token_cost|cache_creation_input_token_cost"
     r"|cache_creation_input_token_cost_above_1hr)(?:_above_\d+k_tokens)?"

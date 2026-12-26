@@ -1,7 +1,7 @@
 import unittest
 
-from agent_usage_stats import triggers
-from agent_usage_stats.triggers import classify
+from agent_task_time import triggers
+from agent_task_time.triggers import classify
 
 
 def message(by="agent", source="server", kind=None, summary="", **fields):

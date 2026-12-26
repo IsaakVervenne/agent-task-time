@@ -4,9 +4,9 @@ import sqlite3
 import unittest
 from unittest import mock
 
-from agent_usage_stats import power, triggers
-from agent_usage_stats import timemodel as tm
-from agent_usage_stats.t3db import SCHEMA as T3_SCHEMA
+from agent_task_time import power, triggers
+from agent_task_time import timemodel as tm
+from agent_task_time.t3db import SCHEMA as T3_SCHEMA
 
 ENV = "here"
 START = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
@@ -458,7 +458,7 @@ class CategoryTest(unittest.TestCase):
                 self.assertEqual(tm.item_category({"type": "dynamic_tool", "tool_name": name}), category)
 
     def test_every_listed_type_is_known_to_the_collector(self):
-        from agent_usage_stats.t3db import ITEM_TYPES
+        from agent_task_time.t3db import ITEM_TYPES
 
         self.assertLessEqual(tm.TYPE_CATEGORY.keys(), ITEM_TYPES)
 
