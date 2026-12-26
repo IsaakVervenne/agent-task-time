@@ -29,7 +29,7 @@ from urllib.parse import quote, unquote, urlsplit
 from .common import iso, log, utc_now
 from .host_config import EXTRA_T3_INDEXES, THREADS_MAY_LACK_PULL_REQUESTS
 from .limits import open_database
-from .redact import redact_tokens, sanitize_command
+from .redact import RULES, clean_stored, redact_tokens, sanitize_command
 from .triggers import classify
 
 SCHEMA = """
@@ -201,7 +201,7 @@ CREATE TABLE IF NOT EXISTS t3_pull_requests (
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS t3_state (
     env   TEXT NOT NULL,
-    key   TEXT NOT NULL,                   -- watermark, last_success_at, last_error
+    key   TEXT NOT NULL,                   -- watermark, last_success_at, last_error; redaction_rules has env ''
     value TEXT,
     PRIMARY KEY (env, key)
 ) WITHOUT ROWID;
@@ -855,6 +855,36 @@ class Source:
         return rows, live
 
 
+def clean_stored_text(db: sqlite3.Connection) -> None:
+    """After a change of the rules in redact.py: apply them once to the commands and titles that are stored already, of
+    every environment. T3 is not read again for this: it no longer has the threads that were deleted there."""
+    row = db.execute("SELECT value FROM t3_state WHERE env = '' AND key = 'redaction_rules'").fetchone()
+    if row and int(row[0]) >= RULES:
+        return
+    commands = []
+    for env, item_id, text, form, programs in db.execute(
+        "SELECT env, item_id, command, command_form, command_programs FROM t3_items"
+        " WHERE command IS NOT NULL AND command_form != 'program'"
+    ):
+        cleaned = clean_stored(text, programs or "")
+        if cleaned is None:
+            commands.append(((programs or "?").split()[0], "program", env, item_id))
+        elif cleaned != text:
+            commands.append((cleaned, form, env, item_id))
+    titles = [
+        (cleaned, env, thread_id)
+        for env, thread_id, title in db.execute("SELECT env, thread_id, title FROM t3_threads")
+        if (cleaned := redact_tokens(title)) != title
+    ]
+    db.execute("PRAGMA secure_delete = ON")  # overwrite the old text in the file, not only the row
+    with db:
+        db.executemany("UPDATE t3_items SET command = ?, command_form = ? WHERE env = ? AND item_id = ?", commands)
+        db.executemany("UPDATE t3_threads SET title = ? WHERE env = ? AND thread_id = ?", titles)
+        db.execute("INSERT OR REPLACE INTO t3_state VALUES ('', 'redaction_rules', ?)", (str(RULES),))
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    log(f"t3: {len(commands)} stored commands and {len(titles)} titles cleaned again")
+
+
 class Store:
     """This tool's own tables, for one environment."""
 
@@ -866,6 +896,7 @@ class Store:
         self.codes_missing = "failure_code" not in {row[1] for row in self.db.execute("PRAGMA table_info(t3_items)")}
         if self.codes_missing:
             self.db.execute("ALTER TABLE t3_items ADD COLUMN failure_code TEXT")
+        clean_stored_text(self.db)
         self.written: Counter = Counter()
         self.origins: dict[str, dict] | None = None  # see project_key
 

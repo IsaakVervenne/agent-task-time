@@ -12,12 +12,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from .common import log
-from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, text, text_to_iso
+from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, has_counts, text, text_to_iso
 
 PROVIDER = "claude"
 SOURCE = "claude-transcript"
 META_RANK = 1  # above t3-cache
-MARKERS = (b'"usage"',)
+MARKERS = (b'"usage"', b'"assistant"')
 
 
 def default_roots(home: Path) -> list[Path]:
@@ -77,11 +77,26 @@ def parse(record: dict, file: str) -> Iterator[Event]:
             yield event._replace(event_key=f"{key}:advisor:{index}", model=step["model"], **_tokens(step))
 
 
+def lacks_counts(record: dict) -> bool:
+    """Whether this line is a request without the counts that parse() needs, as after a change of the format. A session
+    that is empty, just started or stopped early has no such line, and a notice of Claude Code itself is no request."""
+    message = record.get("message")
+    is_request = record.get("type") == "assistant"
+    if not isinstance(message, dict):
+        return is_request
+    usage, model = message.get("usage"), message.get("model")
+    if model == "<synthetic>":
+        return False
+    if not is_request:  # only a request has a usage
+        return isinstance(usage, dict)
+    return not model or not isinstance(usage, dict) or not has_counts(usage)
+
+
 def read_claude(connection: sqlite3.Connection, env: str, roots: list[Path]) -> Ledger:
     ledger = Ledger(connection, env, PROVIDER, SOURCE)
     for path in find_files(roots):
         try:
-            lines = JsonLines(connection, env, path, MARKERS)
+            lines = JsonLines(connection, env, path, PROVIDER, MARKERS)
             if lines.unchanged:
                 ledger.counts["files_unchanged"] += 1
                 continue
@@ -89,8 +104,12 @@ def read_claude(connection: sqlite3.Connection, env: str, roots: list[Path]) -> 
             for record in lines:
                 try:
                     events.extend(parse(record, str(path)))
+                    missed = lacks_counts(record)
                 except ValueError:
                     lines.malformed += 1
+                    missed = True
+                if missed:
+                    lines.miss(record.get("timestamp"))
             last = lines.last_line()
             if last:
                 try:

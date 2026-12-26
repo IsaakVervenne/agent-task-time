@@ -4,7 +4,7 @@ import sqlite3
 import subprocess
 import unittest
 
-from agent_task_time.collect import T3_TESTED
+from agent_task_time.collect import T3_TESTED, database
 from agent_task_time.demo import P
 from agent_task_time.t3db import canonical_remote, count_diff, output_markers
 
@@ -12,6 +12,23 @@ from .helpers import T3Home, at, claude_line
 
 
 class CollectTest(T3Home):
+    def test_new_redaction_rules_also_clean_what_is_stored(self):
+        """Also when T3 Code is gone, and in the free space of the file."""
+        self.simple_thread("a")
+        self.item("i", "a", "r-a", "command_execution", 1, 2, input="ls", output="ok")
+        self.collect()
+        connection = sqlite3.connect(database(self.data))
+        with connection:
+            connection.execute("UPDATE t3_items SET command = ?", ("ssh host claude -p 'the LETTER'",))
+            connection.execute("DELETE FROM t3_state WHERE key = 'redaction_rules'")
+        connection.close()
+        self.t3.close()
+        (self.home / ".t3" / "userdata" / "statev2.sqlite").unlink()
+        self.assertEqual(self.collect()["t3"]["state"], "missing")
+        self.assertEqual(self.query("SELECT command FROM t3_items"), [("ssh host claude -p <text>",)])
+        for path in self.data.glob("stats.sqlite*"):
+            self.assertNotIn(b"LETTER", path.read_bytes(), path.name)
+
     def test_only_changed_threads_are_read_again(self):
         self.simple_thread("old", at(0))
         self.simple_thread("new", at(30))

@@ -67,8 +67,9 @@ stays in its own database, so run it regularly if you want a long history.
 **Overview** has the totals, the days, the projects and the models, and splits the agent time and the cost into parts.
 
 **Tasks** lists every task: a main thread with all its subagents. *Task time* counts the time in which the main thread ran
-or waited for its own work, or a subagent ran. Parallel work counts once, and your own pauses do not count. *Agent time*
-adds up all agents.
+or waited for its own work, or a subagent ran. Parallel work inside a task counts once, and your own pauses do not count. *Agent
+time* adds up all agents. The totals on the Overview and per project add up the tasks, so two tasks that ran at the same
+time both count in full.
 
 **Limits** divides each 5-hour and weekly limit over the projects. This is an estimate: when the percentage rises, the rise
 goes to the requests made since the previous rise, by their cost. A rise without any request on this computer is shown
@@ -99,8 +100,17 @@ runs the whole collection and fails when Python opens a connection.
 links, paths of changed files, and command lines of at most 500 characters. Secrets in a command line are removed first.
 That works with patterns, so it can miss an unusual one. Prompts, answers, command output and file contents are not
 copied, but two things can repeat a few words of them: a thread title, and a short text inside a command, such as a
-commit message. Of a command that starts an agent, such as `codex exec …`, only the names of the options are kept. The
-file is in:
+commit message.
+
+A command that names an agent, such as `codex exec …` or `ssh host claude -p …`, can hold a prompt. After the name of the
+agent, only the names of options and a known subcommand such as `exec` are kept. In the rest of that command line, quoted
+texts, values after `=` and what `echo` prints are dropped; other words stay. `tmux`, `screen` and `zellij` are treated
+like an agent, because they can type into one. The names are a
+[list in the code](agent_task_time/redact.py) (`_PROMPT_TOOLS`): a prompt for an agent that is not on it, or that a script
+of yours starts under another name, is kept like any other text in a command. When a new version removes more, its first
+run also cleans the commands and titles that were stored before.
+
+The file is in:
 
 - Linux: `~/.local/share/agent-task-time/`
 - macOS: `~/Library/Application Support/agent-task-time/`
@@ -144,6 +154,9 @@ everything below it, in the project you name. Without these settings, the folder
   price, and requests in a fast mode, count as tokens only. The page says how many there are.
 - **Tokens** come from Claude Code and Codex only. Of other agents in T3 Code you see the time. Rollouts that Codex has
   compressed (`.jsonl.zst`) are skipped, because older Python versions cannot read them.
+- **Another format of the transcripts.** When a request in them has no usable token counts, the page says how many lines
+  that were and that the numbers may be too low. It looks for the names of the counts it knows. It cannot notice a
+  renamed cache count, or a format in which nothing looks like a request any more.
 - **A run that is still going** is not counted yet. Its time appears when it ends.
 - **Sleep** of the computer is only known on Windows. On Linux and macOS, a run that was open while the computer slept
   looks longer than it was.

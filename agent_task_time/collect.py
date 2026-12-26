@@ -22,10 +22,10 @@ from .pricing import NAME as RATES_NAME
 from .pricing import Rates, load_rates, price_events
 from .settings import Settings
 from .t3db import SCHEMA as T3_SCHEMA
-from .t3db import collect_t3
+from .t3db import clean_stored_text, collect_t3
 from .timemodel import compute_time
 from .tokens import SCHEMA as TOKEN_SCHEMA
-from .tokens import Ledger
+from .tokens import Ledger, unread
 
 # The highest migration number of a T3 Code database that this version was tested with, and when.
 T3_TESTED = 187
@@ -163,6 +163,8 @@ def read_tokens(connection: sqlite3.Connection, options: Settings, run_at: str) 
         if result["state"] != "missing" and found["codex"]["state"] != "failed":
             found["codex"] = result
         found["codex"]["files"] = files
+    for name, result in found.items():
+        result["unread"] = unread(connection, ENV, name)
     return found
 
 
@@ -195,6 +197,7 @@ def collect(options: Settings, full: bool = True) -> dict:
         status: dict = {"t3": read_t3(options)}
         connection = open_database(database(options.data_dir))
         try:
+            clean_stored_text(connection)  # read_t3 does it too, but not when T3 Code is gone
             read_limits(connection, options, run_at)
             if sys.platform == "win32" and options.home == Path.home():
                 read_standby(connection)

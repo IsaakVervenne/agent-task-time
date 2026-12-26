@@ -8,7 +8,7 @@ import unittest
 from agent_task_time.report import Reporter
 from agent_task_time.timemodel import to_iso, to_ms
 
-from .helpers import HomeTest, T3Home, at, claude_line
+from .helpers import ROOT, HomeTest, T3Home, at, claude_line
 
 NOW = dt.datetime(2025, 1, 1, 15, tzinfo=dt.timezone.utc)
 
@@ -63,6 +63,41 @@ class ReportTest(T3Home):
         self.assertEqual(report["notices"][0]["level"], "error")
         self.assertIn("does not know the format", report["notices"][0]["title"])
         self.assertEqual(report["totals"]["agent_s"], 300)  # what was read before
+
+    def test_requests_without_token_counts_give_a_warning(self):
+        def changed(key, moment):
+            line = claude_line(key, moment=moment)
+            line["message"]["usage"] = {"inputTokens": 10, "outputTokens": 5}
+            return line
+
+        head = {"type": "session_meta", "payload": {"id": "c1", "cli_version": "0.160.0"}}
+        usage = {"info": {"total_token_usage": {"input_tokens": 300, "output_tokens": 30}}}
+        total = {"type": "event_msg", "timestamp": at(1), "payload": {"type": "token_count", **usage}}
+        self.write(".claude/projects/x/s1.jsonl", [changed("1", at(1)), changed("2", at(2)), claude_line("3")])
+        self.write(".codex/sessions/rollout-c1.jsonl", [head, total])
+        titles = ["Tokens and cost of Claude Code may be too low", "Tokens and cost of Codex may be too low"]
+        for _ in range(2):  # the second time nothing is read, and the numbers are still too low
+            report = self.report()
+            self.assertEqual(self.titles(report), titles)
+            self.assertIn("2 lines", report["notices"][0]["text"])
+        later = NOW + dt.timedelta(days=1)
+        self.assertEqual(self.titles(self.report(days=1, now=later)), [])  # not in this range
+
+    def test_sessions_without_usage_give_no_warning(self):
+        prompt = {"type": "user", "timestamp": at(1), "message": {"role": "user", "content": "PROMPT TEXT"}}
+        self.write(".claude/projects/x/empty.jsonl", [])
+        self.write(".claude/projects/x/started.jsonl", [prompt])
+        self.write(".claude/projects/x/aborted.jsonl", [prompt, claude_line("1", model="<synthetic>", input_tokens=0)])
+        self.write(".codex/sessions/rollout-c1.jsonl", [{"type": "session_meta", "payload": {"id": "c1"}}])
+        self.assertEqual(self.report()["notices"], [])
+
+    def test_the_total_task_time_adds_up_tasks_at_the_same_time(self):
+        """The label on the page has to say so."""
+        self.simple_thread("a")
+        self.simple_thread("b")
+        self.assertEqual(self.report()["totals"]["task_s"], 2 * 300)
+        page = (ROOT / "agent_task_time" / "site" / "app.js").read_text(encoding="utf-8")
+        self.assertRegex(page, r'tile\("Task time".*"all tasks added up"\)')
 
     def test_findings(self):
         self.simple_thread("a")

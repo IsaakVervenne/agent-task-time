@@ -166,6 +166,12 @@ def text(value: object) -> str | None:
     return value
 
 
+def has_counts(usage: dict) -> bool:
+    """Whether a usage has the two counts that every request has, also as 0. Under another name they would read as 0."""
+    found = [usage.get(name) for name in ("input_tokens", "output_tokens")]
+    return all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in found)
+
+
 def ms_to_iso(milliseconds: float) -> str:
     return iso(dt.datetime.fromtimestamp(milliseconds / 1000, dt.timezone.utc))
 
@@ -179,6 +185,22 @@ def text_to_iso(value: object) -> str:
         return iso(moment)
     except OverflowError as error:  # the year 1 or 9999, moved to UTC
         raise ValueError("timestamp out of range") from error
+
+
+def miss(state: dict, provider: str, moment: str) -> None:
+    """Count a request that did not give its tokens, per hour. The count stays with what is kept of its file, because
+    the next run does not see the line again."""
+    hours = state.setdefault("unread", {}).setdefault(provider, {})
+    hours[moment[:13]] = hours.get(moment[:13], 0) + 1
+
+
+def unread(connection: sqlite3.Connection, env: str, provider: str) -> dict[str, int]:
+    """Hour, such as `2030-01-01T10` in UTC -> lines of that hour with a request whose tokens are missing or too low."""
+    found: Counter = Counter()
+    query = "SELECT parser_state FROM token_files WHERE env = ? AND parser_state LIKE '%\"unread\"%'"
+    for (state,) in connection.execute(query, (env,)):
+        found.update(json.loads(state).get("unread", {}).get(provider, {}))
+    return dict(sorted(found.items()))
 
 
 def merge(first: Event, second: Event) -> Event:
@@ -295,20 +317,30 @@ class JsonLines:
 
     An unfinished last line is not stored, because it holds conversation text: the offset stays in front of it and the
     next run reads it again. `last_line()` gives it when it happens to be complete JSON without a newline.
+
+    Only lines with one of the `markers` are parsed. The first marker is that of a line with token counts.
     """
 
-    def __init__(self, connection: sqlite3.Connection, env: str, path: Path, markers: tuple[bytes, ...]):
-        self.connection, self.env, self.path, self.markers = connection, env, path, markers
+    def __init__(self, connection: sqlite3.Connection, env: str, path: Path, provider: str, markers: tuple[bytes, ...]):
+        self.connection, self.env, self.path, self.provider, self.markers = connection, env, path, provider, markers
         stat = os.stat(path)
         self.file_id = f"{stat.st_dev}:{stat.st_ino}"  # text: both can exceed SQLite's 64-bit integers
         self.fingerprint = json.dumps([self.file_id, stat.st_size, stat.st_mtime_ns])
-        self.size = stat.st_size
+        self.size, self.changed_at = stat.st_size, ms_to_iso(stat.st_mtime * 1000)
         self.saved = connection.execute(
             "SELECT fingerprint, file_id, read_offset, guard, parser_state FROM token_files WHERE env = ? AND path = ?",
             (env, str(path)),
         ).fetchone()
         self.unchanged = self.saved is not None and self.saved[0] == self.fingerprint
         self.offset, self.state, self.malformed, self._tail = 0, {}, 0, b""
+
+    def miss(self, moment: object = None) -> None:
+        """Count a line that did not give its tokens. Without a usable time it goes to that of the file."""
+        try:
+            moment = text_to_iso(moment)
+        except ValueError:
+            moment = self.changed_at
+        miss(self.state, self.provider, moment)
 
     def _guard(self, handle, offset: int) -> str:
         start = max(0, offset - GUARD_BYTES)
@@ -338,6 +370,8 @@ class JsonLines:
                     record = self._parse(line)
                 except ValueError:
                     self.malformed += 1
+                    if self.markers[0] in line:
+                        self.miss()
                     continue
                 if record is not None:
                     yield record

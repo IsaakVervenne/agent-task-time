@@ -23,7 +23,12 @@ EVERY_MINUTES = 15
 def summary(status: dict) -> str:
     labels = {"t3": "T3 Code", "claude": "Claude Code", "codex": "Codex"}
     states = {"ok": "read", "missing": "not found", "failed": "FAILED", "unknown_format": "UNKNOWN FORMAT, not read"}
-    return ", ".join(f"{label}: {states[status[name]['state']]}" for name, label in labels.items())
+    found = []
+    for name, label in labels.items():
+        lines = sum(status[name].get("unread", {}).values())
+        missed = f" ({lines} lines without usable token counts)" if lines else ""
+        found.append(f"{label}: {states[status[name]['state']]}{missed}")
+    return ", ".join(found)
 
 
 def run_once(options: Settings, full: bool = True) -> bool:
