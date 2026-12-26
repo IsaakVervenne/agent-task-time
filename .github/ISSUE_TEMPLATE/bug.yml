@@ -1,0 +1,33 @@
+name: Bug
+description: Something is wrong or does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out private data. Do not attach your database, transcripts or a screenshot of your own page.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      description: Does it also happen with `agent-usage-stats demo`?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: agent-usage-stats 0.1.0, Windows 11, Python 3.13, T3 Code 0.1.x
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `agent-usage-stats collect --verbose`
+      description: Read it first, because it can hold names of folders.
+      render: text

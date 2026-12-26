@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-usage-stats"
+description = "Local page with time per task, tokens, cost and usage limits from T3 Code, Claude Code and Codex"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+authors = [{ name = "Isaak Vervenne" }]
+keywords = ["claude-code", "codex", "t3-code", "token-usage"]
+classifiers = [
+  "Environment :: Console",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+]
+dependencies = []
+dynamic = ["version"]
+
+[project.scripts]
+agent-usage-stats = "agent_usage_stats.cli:main"
+
+[project.urls]
+Source = "https://github.com/IsaakVervenne/agent-usage-stats"
+
+[tool.hatch.version]
+path = "agent_usage_stats/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["agent_usage_stats"]

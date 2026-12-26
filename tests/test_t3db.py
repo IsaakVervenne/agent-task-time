@@ -51,6 +51,11 @@ class CollectTest(T3Home):
         for text in (secret, "PROMPT TEXT", "OUTPUT TEXT", "ARGUMENT TEXT", "ERROR TEXT"):
             self.assertNotIn(text.encode(), stored)
 
+    def test_an_imported_thread_has_no_pull_requests(self):
+        self.simple_thread("a")
+        self.t3.execute(f"UPDATE {P}threads SET payload_json = json_remove(payload_json, '$.pullRequests')")
+        self.assertEqual(self.collect()["t3"]["state"], "ok")
+
     def test_a_project_is_its_git_remote(self):
         for command in (["init", "-q"], ["remote", "add", "origin", "git@example.com:Owner/Repo.git"]):
             subprocess.run(["git", "-C", self.folder, *command], check=True, capture_output=True)

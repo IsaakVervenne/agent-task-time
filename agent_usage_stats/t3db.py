@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 from .common import iso, log, utc_now
-from .host_config import EXTRA_T3_INDEXES
+from .host_config import EXTRA_T3_INDEXES, THREADS_MAY_LACK_PULL_REQUESTS
 from .limits import open_database
 from .redact import redact_tokens, sanitize_command
 from .triggers import classify
@@ -473,7 +473,8 @@ def thread_row(row: sqlite3.Row) -> dict:
     where = f"thread {row['thread_id']}"
     payload = _payload(row["payload_json"], where)
     lineage = _need(payload, "lineage", dict, where)
-    _need(payload, "pullRequests", list, where)
+    if "pullRequests" in payload or not THREADS_MAY_LACK_PULL_REQUESTS:
+        _need(payload, "pullRequests", list, where)
     delegated = payload.get("delegatedFrom") or {}
     return {
         "thread_id": row["thread_id"],

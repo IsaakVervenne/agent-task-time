@@ -1,0 +1,14 @@
+name: Idea
+description: Something that would make the tool more useful
+labels: [enhancement]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Which question about your agents can you not answer now?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea

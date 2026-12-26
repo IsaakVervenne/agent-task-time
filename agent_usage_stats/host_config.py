@@ -15,3 +15,5 @@ ECHOED_CLAUDE_MODEL: str | None = None
 FLAG_PCT: dict[str, float] = {}
 # More folders with limit readings, below the home folder.
 EXTRA_LIMIT_SOURCES: dict[str, str] = {}
+# T3 Code leaves `pullRequests` out of a thread that was imported from another computer. Such a thread has none.
+THREADS_MAY_LACK_PULL_REQUESTS = True
