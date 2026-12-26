@@ -150,8 +150,8 @@ everything below it, in the project you name. Without these settings, the folder
 - **One computer.** The page does not combine several.
 - **Limit history** depends on how often the tool runs, because T3 Code only keeps its last reading.
 
-The tests pass on Linux with Python 3.10 and 3.14, and the tool has read real data on Linux only. The CI of this repository
-is set up to run the same tests on Windows and macOS. Nobody has used the tool there yet, so a report is welcome.
+The tests pass on Linux, Windows and macOS with Python 3.10 and 3.14. The tool has read real data on Linux only, so a report
+from Windows or macOS is welcome.
 
 ## How it was built
 
