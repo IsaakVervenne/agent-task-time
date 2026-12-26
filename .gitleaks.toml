@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The test of the redaction holds invented secrets: they are what it has to remove"
+paths = ['''^tests/test_redact\.py$''']
