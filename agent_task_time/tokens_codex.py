@@ -2,7 +2,8 @@
 
 Every request has one `token_usage_record` event with a unique `response_id`; those are the rows. The cumulative
 `token_count.info.total_token_usage` is only a cross-check: it repeats itself and leaves out auto-compaction requests.
-Codex before 0.153.0 wrote no records. For such a rollout every growth of that total is a row.
+Codex before 0.153.0 wrote no records. For such a rollout every growth of that total is a row. In a newer rollout a
+total that grows without any record means that the records changed: those requests are reported as not read.
 In a record, cached input and cache writes are part of `input_tokens`, and reasoning is part of `output_tokens`.
 
 `token_count` events also carry the 5-hour and weekly limits. They go to `limit_obs` as source `codex-rollout`, with
@@ -20,15 +21,15 @@ from pathlib import Path
 
 from .common import iso, log
 from .limits import Observation, store, window_name
-from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, text, text_to_iso
+from .tokens import Event, JsonLines, Ledger, config_dir, count, find_files, has_counts, miss, text, text_to_iso
 
 PROVIDER = "codex"
 SOURCE = "codex-rollout"
 META_RANK = 1
 MARKERS = (
+    b'"token_usage_record"',
     b'"session_meta"',
     b'"turn_context"',
-    b'"token_usage_record"',
     b'"token_count"',
     b'"thread_settings_applied"',
 )
@@ -99,6 +100,7 @@ def parse(record: dict, state: dict, file: str, instance: str) -> tuple[Event | 
             state["session"] = text(payload.get("id")) or text(payload.get("session_id")) or ""
             state["cwd"] = text(payload.get("cwd"))
             state["by_total"] = not _has_records(payload.get("cli_version"))
+            state["forked"] = bool(payload.get("forked_from_id"))
     elif kind == "turn_context":
         state["model"] = text(payload.get("model")) or state.get("model")
         state["cwd"] = text(payload.get("cwd")) or state.get("cwd")
@@ -109,12 +111,16 @@ def parse(record: dict, state: dict, file: str, instance: str) -> tuple[Event | 
     elif payload.get("type") == "token_count":
         moment = text_to_iso(record.get("timestamp"))
         grown = _follow_total(state, payload)
-        event = (
-            _event_of_total(moment, grown, state, file) if grown and any(grown[:2]) and state.get("by_total") else None
-        )
+        event = None
+        if grown and any(grown[:2]):
+            if state.get("by_total"):
+                event = _event_of_total(moment, grown, state, file)
+            elif "records" not in state and not state.get("forked"):  # a fork starts with the total of its parent
+                miss(state, PROVIDER, moment)
         return event, observations(payload, instance, moment)
     elif kind == "token_usage_record":
         state["by_total"] = False  # a newer version went on with an old session
+        state.setdefault("records", [0, 0])
         return _event(record, payload, state, file), []
     return None, []
 
@@ -171,7 +177,7 @@ def _event(record: dict, payload: dict, state: dict, file: str) -> Event:
         reasoning=None if reasoning is None else min(output, count(reasoning)),
         meta_rank=META_RANK,
     )
-    state["records"] = [a + b for a, b in zip(state.get("records") or [0, 0], (total, output), strict=True)]
+    state["records"] = [a + b for a, b in zip(state["records"], (total, output), strict=True)]
     return event
 
 
@@ -184,7 +190,7 @@ def read_codex(
         events: list[Event] = []
         limits: list[Observation] = []
         try:
-            lines = JsonLines(connection, env, path, MARKERS)
+            lines = JsonLines(connection, env, path, PROVIDER, MARKERS)
             if lines.unchanged:
                 ledger.counts["files_unchanged"] += 1
                 continue
@@ -193,7 +199,13 @@ def read_codex(
                     event, seen = parse(record, lines.state, str(path), instance)
                 except (ValueError, OverflowError, OSError):
                     lines.malformed += 1
+                    if record.get("type") == "token_usage_record":  # the other lines hold no tokens, or a running total
+                        lines.miss(record.get("timestamp"))
                     continue
+                if record.get("type") == "token_usage_record" and not (
+                    event and has_counts(record["payload"]["usage"])
+                ):
+                    lines.miss(record.get("timestamp"))
                 events += [event] if event else []
                 limits += seen
             last = lines.last_line()

@@ -298,6 +298,19 @@ def notices(view: View, status: dict, demo: bool) -> list[dict]:
     for name, label in (("claude", "Claude Code transcripts"), ("codex", "Codex rollouts")):
         if status.get(name, {}).get("state") == "failed":
             add("error", f"Some {label} could not be read", status[name]["detail"])
+    for name, label in (("claude", "Claude Code"), ("codex", "Codex")):
+        hours = status.get(name, {}).get("unread", {}).items()
+        edges = view.facts.edges
+        start, end = edges[view.first], edges[view.last + 1]
+        lines = sum(count for hour, count in hours if start <= to_ms(f"{hour}:00:00.000Z") < end)
+        if lines:
+            add(
+                "warning",
+                f"Tokens and cost of {label} may be too low",
+                f"In this range, {lines} {'line' if lines == 1 else 'lines'} of its transcripts had no usable token counts."
+                f" A few can come from a session that broke off. When the number keeps growing, {label} has probably"
+                " changed its format: look for a newer version of this tool.",
+            )
     if status.get("conserved") is False:
         add("error", "The token counts do not add up", "Please report this. Run `collect --verbose` for the details.")
     foreign: dict[str, int] = defaultdict(int)

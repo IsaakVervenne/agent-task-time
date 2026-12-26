@@ -201,7 +201,7 @@ function overview(report) {
   if (report.has_t3) {
     tiles.unshift(
       tile("Agent time", time(totals.agent_s), totals.agent_s, previous?.agent_s, "all agents added up"),
-      tile("Task time", time(totals.task_s), totals.task_s, previous?.task_s, "parallel work counted once"),
+      tile("Task time", time(totals.task_s), totals.task_s, previous?.task_s, "all tasks added up"),
     );
     tiles.push(tile("Tasks", whole(totals.tasks), totals.tasks, previous?.tasks, `${whole(totals.runs)} runs`));
   }

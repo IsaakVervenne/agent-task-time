@@ -1,6 +1,6 @@
 import unittest
 
-from agent_task_time.redact import MAX_COMMAND, redact_tokens, sanitize_command
+from agent_task_time.redact import MAX_COMMAND, clean_stored, redact_tokens, sanitize_command
 
 # Synthetic values, built so that no scanner takes this file for a leak.
 HEX = "0123456789abcdef" * 3
@@ -55,6 +55,18 @@ class RedactTest(unittest.TestCase):
             f"ldapsearch -x -w {SECRET} -b dc=x",
             f"aws configure set aws_secret_access_key {SECRET}",
             f"npm config set //registry.example/:_authToken {SECRET}",
+            f"DB_PW={SECRET} ./run",
+            f"export SMTP_PSWD={SECRET}",
+            f"openssl enc -aes256 -k {SECRET} -in a",
+            f"ssh-keygen -t ed25519 -N {SECRET} -f k",
+            f"vault login {SECRET}",
+            f"vault kv put secret/a x={SECRET}",
+            f"bw unlock {SECRET}",
+            f"heroku config:set X={SECRET}",
+            f"curl -d a=b https://hooks.slack.com/services/T0/B0/{SECRET}",
+            f"curl https://discord.com/api/webhooks/123/{SECRET}",
+            f"curl 'https://example.webhook.office.com/webhookb2/{SECRET}/IncomingWebhook/1'",
+            f"curl https://api.telegram.org/bot123:{SECRET}/getMe",
         ):
             with self.subTest(command=command):
                 self.clean(command, SECRET)
@@ -86,6 +98,8 @@ class RedactTest(unittest.TestCase):
             "mkdir -p a/b && cp -p x y",
             "docker run -p 80:80 nginx",
             "ls 12345678-1234-1234-1234-123456789abc",
+            "upward=3 httpwait=4 tool --npwd2x",
+            "cat ~/.claude/notes.md && npm test -- tests/claude/a.test.ts",
         ):
             with self.subTest(command=command):
                 self.assertEqual(sanitize_command(command)[:2], (command, "full"))
@@ -113,11 +127,41 @@ class RedactTest(unittest.TestCase):
             ("npx @openai/codex@latest exec letter", "npx @openai/codex@latest exec <text>"),
             ("echo the letter | claude -p", "echo <text> | claude -p"),
             ("LETTER=letter claude", "LETTER=<text> claude"),
+            ("ssh host claude -p 'the letter'", "ssh host claude -p <text>"),
+            ("ssh host \"cd x && claude -p 'a letter'\" letter", "ssh host <text>"),
+            ("docker exec -e A=letter dev codex exec 'a letter'", "docker exec -e A=<text> dev codex exec <text>"),
+            ("docker run --env=A=letter x claude letter", "docker run --env=<text> x claude <text>"),
+            ("tmux new -d \"claude -p 'letter'\"", "tmux new -d <text>"),
+            ("tmux send-keys -t x 'letter' Enter", "tmux send-keys -t <text>"),
+            ("script -c \"claude 'letter'\"", "script -c <text>"),
+            ("watch claude -p letter", "watch claude -p <text>"),
+            ("parallel claude -p ::: 'letter' b", "parallel claude -p <text>"),
+            ("while true; do claude -p letter; done", "while true; do claude -p <text>; done"),
+            ("cat <<< letter | claude", "cat <<< <text> | claude"),
+            ("jq '.letter' a | claude.exe -p letter", "jq <text 7 chars> a | claude.exe -p <text>"),
+            ("cat $(claude letter)", "cat <text>"),
+            ("A=claude; $A -p letter", "A=<text>; $A -p <text>"),
+            ("git commit -m 'a letter for claude' && npm test", "git commit -m <text> && npm test"),
             ("npx vitest run claude.test.ts", "npx vitest run claude.test.ts"),
             ("grep claude README.md", "grep claude README.md"),
         ):
             with self.subTest(command=command):
                 self.assertEqual(sanitize_command(command).text, text)
+
+    def test_a_stored_command_gets_the_rules_of_now(self):
+        for stored, programs, text in (
+            ("ssh host claude -p 'the letter'", "ssh", "ssh host claude -p <text>"),
+            (f"DB_PW={SECRET} ./run", "run", "DB_PW=<redacted> ./run"),
+            # What was good stays the same, with the marks and also when the text was cut in the middle of a quote.
+            ("codex exec -m <text> > <text> && ls", "codex ls", "codex exec -m <text> > <text> && ls"),
+            ("API_KEY=<redacted> python3 -c <script 140 chars>", "python3", None),
+            ('git commit -m "$(cat <heredoc 3 lines>)" && git push', "git cat", None),
+            ("npm test -- 'a", "npm", None),
+        ):
+            with self.subTest(stored=stored):
+                self.assertEqual(clean_stored(stored, programs), text or stored)
+        self.assertIsNone(clean_stored("ssh host 'claude -p the letter", "ssh"))
+        self.assertIsNone(clean_stored(f"vault login {SECRET}", "vault"))
 
     def test_what_cannot_be_read_keeps_only_the_program(self):
         self.assertEqual(sanitize_command("echo 'open").text, "echo")

@@ -6,6 +6,8 @@ Either way it also returns the programs the command runs, taken from the whole c
 classify a command whose text was dropped.
 
 The rules lean towards removing too much. This is not a shell parser; what it does not understand is dropped.
+
+After a change that removes more, raise RULES: t3db.py then cleans the commands that it stored before.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import shlex
 from collections.abc import Iterator
 from typing import NamedTuple
 
+RULES = 2
 MAX_COMMAND = 500
 MAX_PROGRAMS = 30
 # A longer quoted argument is a script, a message or a prompt, not something a statistic needs.
@@ -26,7 +29,7 @@ MAX_REDACTED = 4000
 REDACTED = "<redacted>"
 DROPPED = "<text>"
 
-_SECRET_WORD = r"(?:key|secret|pass|pwd|token|auth|credential)"
+_SECRET_WORD = r"(?:key|secret|pass|pwd|pswd|token|auth|credential|(?<![a-z])pw|pw(?![a-z]))"
 _SHELL_WORD = r"""(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\])+"""
 
 # Order matters: the specific shapes first, then names that announce a secret.
@@ -41,6 +44,12 @@ _TOKEN_RULES = [
         REDACTED,
     ),
     (re.compile(r"(?<![A-Za-z0-9])[0-9a-fA-F]{32,}(?![A-Za-z0-9])"), REDACTED),
+    # Who knows the address of a webhook can post to it: Slack, Discord, Teams and others have "hook" in it.
+    (
+        re.compile(r"(?i)(://[^\s/\"']{0,200}hook[^\s/\"']*/|://[^\s\"']{0,200}?/[^\s/\"']*hook[^\s/\"']*/)[^\s\"']+"),
+        rf"\1{REDACTED}",
+    ),
+    (re.compile(r"(/bot)\d+:[\w-]+"), rf"\1{REDACTED}"),  # Telegram
 ]
 _OPAQUE_RUN = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}")
 _NAMED_RULES = [
@@ -68,6 +77,8 @@ _NAMED_RULES = [
     (re.compile(rf"(\bldap\w+\b.*?\s-w\s*){_SHELL_WORD}"), rf"\1{REDACTED}"),
     (re.compile(rf"(\b(?:https?|xh)\s.*?(?<=\s)-a\s*){_SHELL_WORD}"), rf"\1{REDACTED}"),
     (re.compile(rf"(\blftp\b.*?\s-u\s*){_SHELL_WORD}"), rf"\1{REDACTED}"),
+    (re.compile(rf"(\bopenssl\b.*?\s-[kK]\s+){_SHELL_WORD}"), rf"\1{REDACTED}"),
+    (re.compile(rf"(\bssh-keygen\b.*?\s-[NP]\s*){_SHELL_WORD}"), rf"\1{REDACTED}"),
     (re.compile(rf"(\bsmbclient\b.*?\s-U\s*){_SHELL_WORD}"), rf"\1{REDACTED}"),
     # `aws configure set aws_secret_access_key X`, `npm config set //host/:_authToken X`
     (
@@ -87,7 +98,8 @@ _CURL_SECRET = re.compile(
 _UNSAFE = re.compile(
     r"-stdin\b|\bsshpass\b|passwd\b|\bsudo\s+(?:-\w+\s+)*-\w*S|\bpass\s+insert\b|-----BEGIN"
     # Stores of secrets: `gh secret set`, `fly secrets set A=b`, `echo X | vercel env add`.
-    r"|\bsecrets?\s+(?:[\w-]+\s+)?(?:set|put|create|add|import)\b|\bcreate\s+secret\b|\benv\s+add\b"
+    r"|\bsecrets?\s+(?:[\w-]+\s+)?(?:set|put|create|add|import)\b|\bcreate\s+secret\b|\benv\s+add\b|\bconfig:set\b"
+    r"|\bvault\s+(?:login|write|kv\s+\w+)\b|\bbw\s+(?:login|unlock)\b"
 )
 _NAMED_WORD = re.compile(rf"(?i)^[\"']?-{{0,2}}[\w.-]*{_SECRET_WORD}[\w.-]*\+?=")
 _NAMED_FLAG = re.compile(rf"(?i)^--?[\w-]*{_SECRET_WORD}[\w-]*$")
@@ -129,11 +141,25 @@ _EVAL_FLAG = re.compile(r"^(?:-[a-zA-Z]*[ce]|--eval|-p|--print|-Command)$")
 _PROMPT_TOOLS = {
     "claude", "claude-code", "agy", "codex", "gemini", "gemini-cli", "opencode", "aider", "cursor-agent", "goose",
     "amp", "crush", "qwen", "copilot", "droid", "kiro-cli", "llm", "ollama",
+    "tmux", "screen", "zellij",  # they type a text into a terminal, where an agent can be running
+}
+# With one of these, a word that names a prompt tool is only something to look at: `grep claude README.md`.
+_READERS = {
+    "cat", "cd", "diff", "egrep", "fgrep", "file", "grep", "head", "less", "ls", "mkdir", "readlink", "realpath", "rg",
+    "rm", "stat", "tail", "test", "touch", "wc", "which",
+}
+_PROMPT_COMMANDS = {
+    "exec", "e", "run", "resume", "review", "mcp", "login", "config", "update",
+    "new", "new-session", "new-window", "split-window", "send-keys", "capture-pane", "kill-session", "ls", "attach",
 }
 # fmt: on
-_RUNNERS = {"npx", "bunx", "uvx", "pipx", "pnpm", "yarn", "bun", "uv"}  # `npx @openai/codex exec …`
 _PRINTERS = {"echo", "printf"}  # what they print can go to a prompt tool
-_PROMPT_COMMANDS = {"exec", "e", "run", "resume", "review", "mcp", "login", "config", "update"}
+# The name of a prompt tool, also in the middle of a text: `ssh host 'cd x && claude -p …'`.
+_PROMPT_TOOL = re.compile(
+    rf"(?<![\w.-])(?:{'|'.join(sorted(_PROMPT_TOOLS, key=len, reverse=True))})(?:\.(?:exe|cmd|bat|ps1))?(?![\w/\\-]|\.\w)"
+)
+_MARK = re.compile(r"<(?:redacted|text(?: \d+ chars)?|script \d+ chars|heredoc \d+ lines)>")
+_HIDDEN_MARK = re.compile("\x02(\\d+)\x02")
 
 
 class Unparsable(ValueError):
@@ -392,20 +418,25 @@ def _safe_word(word: str, program: str, previous: str, has_prompt_tool: bool) ->
         return named[0].lstrip("\"'") + REDACTED
     if _NAMED_FLAG.match(previous[:MAX_WORD]) and not re.match(r"^--[a-z]", word):
         return REDACTED
-    if has_prompt_tool and (assigned := _ASSIGNMENT.match(word)):
+    if has_prompt_tool and (assigned := _ASSIGNMENT.match(word) or _PREFIX.match(word)):
         return assigned[0] + DROPPED
-    if not quoted:
+    if not quoted and not (has_prompt_tool and "\\" in word):
         return word
     prefix = match[0] if (match := _PREFIX.match(word)) else ""
     if size > MAX_QUOTED and program in _INTERPRETERS and _EVAL_FLAG.match(previous):
         return f"{prefix}<script {size} chars>"
-    if size > MAX_QUOTED or "\n" in word or (has_prompt_tool and re.search(r"\s", word)):
-        return f"{prefix}<text {size - len(prefix)} chars>"
+    if size > MAX_QUOTED or "\n" in word or has_prompt_tool:
+        return f"{prefix}<text {max(size - len(prefix), 0)} chars>"
     return word
 
 
 def _is_prompt_tool(word: str) -> bool:
-    return _program_name(re.sub(r"(?<=.)@.*", "", _unquote(word))) in _PROMPT_TOOLS
+    name = _program_name(re.sub(r"(?<=.)@.*", "", _unquote(word)))
+    return re.sub(r"\.(?:exe|cmd|bat|ps1)$", "", name) in _PROMPT_TOOLS
+
+
+def _names_prompt_tool(word: str) -> bool:
+    return _is_prompt_tool(word) or bool(_PROMPT_TOOL.search(word))
 
 
 def _prompt_word(word: str, previous: str) -> str:
@@ -416,21 +447,31 @@ def _prompt_word(word: str, previous: str) -> str:
     return word if word in _PROMPT_COMMANDS and _is_prompt_tool(previous) else DROPPED
 
 
-def _rebuild(pieces: list[_Piece], has_prompt_tool: bool) -> str:
+def _rebuild(pieces: list[_Piece], has_prompt_tool: bool) -> tuple[str, bool]:
+    """The text to store, and whether a prompt tool was found. When one is, the words before it need another look:
+    call this again with `has_prompt_tool`."""
     parts: list[str] = []
-    program = previous = ""
+    program = previous = redirect = ""
     prompt = False  # the words from here to the end of this command can be a prompt
+    found = False
     size = 0
     for piece in pieces:
-        if size > MAX_REDACTED:
-            break
+        before = len(parts)
         if piece.kind == "word":
+            # The tool can be started by any other program: `ssh host claude …`, `docker exec x codex …`.
+            looks = program in _READERS and not re.search(r"`|[$<>]\(", piece.text)
+            named = not looks and _names_prompt_tool(piece.text)
+            found |= named
+            assigned = _ASSIGNMENT.match(piece.text)
             if prompt:
                 word = _prompt_word(piece.text, previous)
                 if word == DROPPED and parts[-2:] == [DROPPED, " "]:
                     parts.pop()  # a run of dropped words is one mark
+                    before = len(parts)
                 else:
                     parts.append(word)
+            elif named and not assigned and not _is_prompt_tool(piece.text) or has_prompt_tool and redirect == "<<<":
+                parts.append(DROPPED)
             else:
                 parts.append(_safe_word(piece.text, program, previous, has_prompt_tool))
             # `timeout 60 x`, `nice -n 10 x`, `sudo -u me x`: these words belong to the wrapper, the program follows.
@@ -438,18 +479,49 @@ def _rebuild(pieces: list[_Piece], has_prompt_tool: bool) -> str:
                 piece.text.startswith("-") or previous in _WRAPPERS[program] or _DURATION.match(piece.text)
             )
             previous = piece.text
-            starts = not of_wrapper and (not program or program in _WRAPPERS or program in _RUNNERS)
-            prompt = prompt or (starts and _is_prompt_tool(piece.text))
-            if not of_wrapper and not _ASSIGNMENT.match(piece.text) and (not program or program in _WRAPPERS):
+            prompt = prompt or named and not assigned
+            if not of_wrapper and not assigned and not redirect and (not program or program in _WRAPPERS):
                 program = _program_name(_unquote(piece.text))
-                prompt = prompt or (has_prompt_tool and program in _PRINTERS)
+                # `$AGENT -p …`: which program that is cannot be seen.
+                prompt = prompt or has_prompt_tool and (program in _PRINTERS or piece.text.lstrip('"').startswith("$"))
+            redirect = ""
         else:
             parts.append(" " if piece.kind == "space" else piece.text)
             if piece.kind == "control":
-                program = previous = ""
+                program = previous = redirect = ""
                 prompt = False
-        size += len(parts[-1])
-    return "".join(parts)
+            elif piece.kind == "redirect":
+                redirect = piece.text
+        if size > MAX_REDACTED:
+            del parts[before:]  # only the search for a prompt tool goes on
+        size += sum(map(len, parts[before:]))
+    return "".join(parts), found
+
+
+def _clean(pieces: list[_Piece], programs: list[str]) -> str:
+    has_prompt_tool = any(map(_is_prompt_tool, programs))
+    text, found = _rebuild(pieces, has_prompt_tool)
+    return _rebuild(pieces, True)[0] if found and not has_prompt_tool else text
+
+
+def clean_stored(text: str, programs: str) -> str | None:
+    """The rules of now for a command that an older version stored, None when only its program may stay. What these
+    rules do not touch comes back as it was."""
+    marks: list[str] = []
+
+    def hide(match: re.Match) -> str:
+        marks.append(match[0])
+        return f"\x02{len(marks) - 1}\x02"  # a mark holds spaces and redirects
+
+    hidden = _MARK.sub(hide, text)
+    if _UNSAFE.search(hidden):
+        return None
+    try:
+        hidden = _clean(_scan(hidden), programs.split())
+    except (Unparsable, RecursionError):  # often because the text was cut in the middle of a quote
+        if _PROMPT_TOOL.search(hidden) or any(map(_is_prompt_tool, programs.split())):
+            return None
+    return _HIDDEN_MARK.sub(lambda match: marks[int(match[1])], redact_text(hidden))[:MAX_COMMAND]
 
 
 def sanitize_command(command: str) -> Command:
@@ -461,10 +533,7 @@ def sanitize_command(command: str) -> Command:
         _find_programs(pieces, programs, timeouts)
         # A newline that is left separates commands or sits in an argument: the plan keeps only the program then.
         if not _UNSAFE.search(command) and not any(p.kind == "control" and p.text == "\n" for p in pieces):
-            has_prompt_tool = not _PROMPT_TOOLS.isdisjoint(programs) or any(
-                p.kind == "word" and _is_prompt_tool(p.text) for p in pieces if not _RUNNERS.isdisjoint(programs)
-            )
-            text = _rebuild(pieces, has_prompt_tool)
+            text = _clean(pieces, programs)
     except (Unparsable, RecursionError):
         if not programs and (words := command.split(None, 1)) and not _ASSIGNMENT.match(words[0]):
             programs.append(_program_name(words[0]))
