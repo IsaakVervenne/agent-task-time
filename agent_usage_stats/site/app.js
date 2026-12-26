@@ -118,16 +118,19 @@ function stack(parts, { whole: total, tall = false, track = false } = {}) {
   const bar = el("div", { class: `stack${tall ? " tall" : ""}${track ? " track" : ""}`, role: "img", "aria-label": label });
   for (const part of parts) {
     if (!part.value) continue;
-    const share = part.value / full;
-    const block = el("span", { class: part.color, tabindex: tall || track ? 0 : null }, tall && share >= 0.07 ? percent(share) : "");
-    block.style.flex = track ? `0 0 calc(${100 * share}% - 2px)` : `${part.value} 0 0`;
+    const block = el("span", { class: part.color });
+    block.style.flex = track ? `0 0 calc(${(100 * part.value) / full}% - 2px)` : `${part.value} 0 0`;
     bar.append(withTip(block, part.text, part.name));
   }
   return bar;
 }
 
-const legend = (parts) =>
-  el("ul", { class: "legend" }, parts.map((part) => el("li", {}, el("span", { class: `swatch ${part.color}` }), part.name)));
+/** The names behind the colours, with the share of each when the parts have values. */
+function legend(parts) {
+  const sum = parts.reduce((all, part) => all + part.value, 0);
+  const entry = (part) => [el("span", { class: `swatch ${part.color}` }), part.name, sum ? el("b", {}, ` ${percent(part.value / sum)}`) : null];
+  return el("ul", { class: "legend" }, parts.map((part) => el("li", {}, entry(part))));
+}
 
 function niceStep(most) {
   const raw = most / 3;
@@ -174,7 +177,7 @@ function columnChart(rows, value, text, tick) {
 
 function tile(label, value, now, before, note) {
   let delta = note ?? "";
-  if (before) {
+  if (before && state.report.days > 1) {
     const change = now / before - 1;
     const size = Math.abs(change) >= 9.995 ? "over 10 times" : `${change >= 0 ? "+" : "−"}${Math.round(100 * Math.abs(change))}%`;
     delta = `${size} vs the ${state.report.days} days before`;
@@ -223,7 +226,7 @@ function overview(report) {
         "What the cost is made of",
         "Tokens of each kind at list prices.",
         priced ? stack(kinds, { tall: true }) : null,
-        priced ? legend(kinds) : null,
+        priced ? legend(kinds.filter((kind) => kind.value)) : null,
         table(
           [
             { name: "Kind", cell: (row) => row.name },

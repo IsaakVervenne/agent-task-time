@@ -113,25 +113,24 @@ main.loading { opacity: 0.55; }
 .chart g.day:hover .bar, .chart g.day:focus .bar { opacity: 0.75; }
 .chart g.day:focus { outline: none; }
 .chart g.day:focus-visible .hit { stroke: var(--focus); stroke-width: 2; }
-details { margin-top: 12px; }
+details:not(.card) { margin-top: 12px; }
 summary { cursor: pointer; color: var(--ink-2); }
 
 .stack { display: flex; gap: 2px; height: 8px; margin-top: 2px; }
-.stack.tall { height: 28px; margin-top: 12px; }
+.stack.tall { height: 20px; margin-top: 12px; }
 .stack span { border-radius: 2px; min-width: 2px; background: var(--rest); }
-.stack.tall span { border-radius: 4px; color: #ffffff; font-size: 12px; line-height: 28px; padding-left: 8px; white-space: nowrap; }
+.stack.tall span { border-radius: 4px; }
 .stack.track { background: var(--unknown); border-radius: 4px; height: 12px; margin: 10px 0; }
-.stack span:hover, .stack span:focus-visible { filter: brightness(1.12); }
+.stack span:hover { filter: brightness(1.12); }
 .stack span.k0, .swatch.k0 { background: var(--c0); }
 .stack span.k1, .swatch.k1 { background: var(--c1); }
 .stack span.k2, .swatch.k2 { background: var(--c2); }
 .stack span.k3, .swatch.k3 { background: var(--c3); }
-.stack.tall span.k3 { color: #0b0b0b; }
 .stack span.k4, .swatch.k4 { background: var(--c4); }
 .stack span.k5, .swatch.k5 { background: var(--c5); }
 .stack span.k6, .swatch.k6 { background: var(--c6); }
 .stack span.rest, .swatch.rest { background: var(--rest); }
-.stack.tall span.rest { color: #0b0b0b; }
+.legend b { font-weight: 600; color: var(--ink); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--ink-2); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--rest); }
 
@@ -162,7 +161,7 @@ td.meter { width: 26%; min-width: 120px; }
 .finding .advice { margin-top: 8px; }
 .finding .why { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
 .finding > div:first-child { min-width: 0; }
-h2.group { margin-top: 8px; }
+h2.group { margin: 8px 0 -12px; }
 
 #tooltip {
   position: fixed; z-index: 5; pointer-events: none; max-width: 280px; padding: 8px 10px; border-radius: 8px;
