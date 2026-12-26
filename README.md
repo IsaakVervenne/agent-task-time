@@ -132,7 +132,8 @@ No settings are needed. To change something, put a `settings.json` in the folder
 
 `account_names` takes the id of a provider instance in T3 Code or a config folder. `projects` puts a folder, with
 everything below it, in the project you name. Without these settings, the folder in the environment variable
-`CLAUDE_CONFIG_DIR` is read besides `~/.claude*`, and the one in `CODEX_HOME` instead of `~/.codex`. `--port`, `--data-dir` and `--verbose` are explained by `--help`.
+`CLAUDE_CONFIG_DIR` is read besides `~/.claude*`, and the one in `CODEX_HOME` instead of `~/.codex`. `--port`,
+`--data-dir` and `--verbose` are explained by `--help`.
 
 ## Limits of the numbers
 
